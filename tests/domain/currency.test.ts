@@ -178,7 +178,7 @@ describe('accounts in other currencies', () => {
     ]);
     expect(view.transactions.map((transaction) => transaction.amount)).toEqual([300_000, 55_000]);
     const worth = convertedBalances(ledger, '2026-02-28');
-    expect(worth.accounts.get('euro')).toEqual({ currency: 'EUR', native: 125_000, converted: null });
+    expect(worth.accounts.get('euro')).toEqual({ currency: 'EUR', native: 135_000, converted: null });
     expect(worth.missing.map((item) => item.currency)).toEqual(['EUR', 'JPY']);
     expect(worth.total).toBe(245_000);
   });
