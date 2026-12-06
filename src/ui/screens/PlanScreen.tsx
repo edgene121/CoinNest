@@ -2,21 +2,41 @@ import { Text, View } from 'react-native';
 
 import { computeBudget } from '../../domain/budget';
 import { DayKey, formatDay, formatMonth, monthOf } from '../../domain/date';
+import { lowBalanceWarnings, projectForecast } from '../../domain/forecast/project';
 import { GOAL_STATUS_LABELS, goalProgress } from '../../domain/goals';
 import { Ledger } from '../../domain/model';
 import { describeFrequency, describeNext, upcoming } from '../../domain/recurring';
 import { Bar, Button, Card, Heading, Row, Screen, text } from '../components';
 import type { Open } from '../Shell';
 import { colors, useMoney } from '../theme';
+import { describeWarning } from './ForecastScreen';
 import { currencyCode, describeTransaction, signedAmount } from './TransactionsScreen';
 
 export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: DayKey; open: Open }) {
-  const { format } = useMoney();
+  const { format, formatIn } = useMoney();
   const budget = computeBudget(ledger, monthOf(today));
   const soon = upcoming(ledger, today, 30);
+  const forecast = ledger.accounts.length > 0 ? projectForecast(ledger, today) : null;
+  const warnings = forecast === null ? [] : lowBalanceWarnings(forecast);
 
   return (
     <Screen>
+      {forecast !== null && (
+        <Card>
+          <View style={text.spread}>
+            <Text style={[text.body, text.fill]}>Next 90 days</Text>
+            <Button label="Forecast" quiet onPress={() => open({ name: 'forecast' })} />
+          </View>
+          {warnings.length === 0 ? (
+            <Text style={text.muted}>No account is expected to run low.</Text>
+          ) : (
+            <Text style={text.error}>
+              {describeWarning(ledger, warnings[0], formatIn, forecast.accounts.find((account) => account.accountId === warnings[0].accountId)!.currency)}
+              {warnings.length > 1 ? ` ${warnings.length - 1} more warning${warnings.length > 2 ? 's' : ''}.` : ''}
+            </Text>
+          )}
+        </Card>
+      )}
       <View style={text.spread}>
         <Heading>Savings goals</Heading>
         <Button label="Add goal" onPress={() => open({ name: 'goal' })} />

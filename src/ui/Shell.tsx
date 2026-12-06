@@ -12,10 +12,12 @@ import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { DebtEditor } from './screens/DebtEditor';
 import { DebtsScreen } from './screens/DebtsScreen';
+import { ForecastScreen } from './screens/ForecastScreen';
 import { GoalEditor } from './screens/GoalEditor';
 import { ImportScreen } from './screens/ImportScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
+import { PlannedEditor } from './screens/PlannedEditor';
 import { RatesScreen } from './screens/RatesScreen';
 import { ReconcileScreen } from './screens/ReconcileScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
@@ -52,6 +54,8 @@ export type Overlay =
   | { name: 'rules' }
   | { name: 'reconcile'; accountId?: string }
   | { name: 'tags' }
+  | { name: 'forecast' }
+  | { name: 'planned'; id?: string }
   | { name: 'settings' };
 
 export type Open = (overlay: Overlay) => void;
@@ -106,6 +110,10 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
         return <DebtsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
       case 'debt':
         return <DebtEditor {...common} id={current.id} />;
+      case 'forecast':
+        return <ForecastScreen {...common} open={open} />;
+      case 'planned':
+        return <PlannedEditor {...common} id={current.id} />;
       case 'reconcile':
         return <ReconcileScreen {...common} accountId={current.accountId} />;
       case 'tags':
