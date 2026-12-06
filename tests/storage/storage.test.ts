@@ -1,0 +1,139 @@
+import { setAssignment } from '../../src/domain/budget';
+import { EMPTY_LEDGER, Ledger } from '../../src/domain/model';
+import { SAVE_VERSION, decodeLedger, encodeLedger } from '../../src/storage/codec';
+import { DAMAGED_KEY, KeyValueStore, SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { expense, income, makeLedger, memoryStore, transfer } from '../helpers';
+
+function buildLedger(): Ledger {
+  let ledger = makeLedger({
+    transactions: [
+      { ...income('2026-01-01', 300000), payee: 'Employer', note: 'January' },
+      expense('2026-01-02', 1234, 'c-dining', 'card'),
+      transfer('2026-01-03', 5000, 'bank', 'save'),
+      { ...expense('2026-01-15', 4500, 'c-phone'), recurringId: 'r1' },
+    ],
+    recurring: [
+      {
+        id: 'r1',
+        template: { kind: 'expense', amount: 4500, accountId: 'bank', categoryId: 'c-phone', payee: 'Phone', note: '' },
+        frequency: { kind: 'monthly', every: 1, day: 15 },
+        start: '2026-01-01',
+        lastGenerated: '2026-01-15',
+      },
+      {
+        id: 'r2',
+        template: { kind: 'transfer', amount: 100, accountId: 'bank', toAccountId: 'save', payee: '', note: '' },
+        frequency: { kind: 'yearly', month: 2, day: 29 },
+        start: '2026-01-01',
+        end: '2030-01-01',
+      },
+    ],
+    goals: [
+      { id: 'g1', name: 'Trip', target: 100000, targetMonth: '2026-12', categoryId: 'c-vacation' },
+      { id: 'g2', name: 'Cushion', target: 50000, categoryId: 'c-emergency' },
+    ],
+    settings: { currency: 'EUR', overspend: 'reset' },
+  });
+  ledger.accounts[2] = { ...ledger.accounts[2], closed: true, openingBalance: -50 };
+  ledger = setAssignment(ledger, '2026-01', 'c-dining', 2000);
+  return ledger;
+}
+
+const FULL = buildLedger();
+const fullLedger = () => structuredClone(FULL);
+
+const tamper = (change: (save: Record<string, any>) => void) => {
+  const save = JSON.parse(encodeLedger(fullLedger()));
+  change(save);
+  return decodeLedger(JSON.stringify(save));
+};
+
+describe('save format', () => {
+  it('round-trips a full ledger', () => {
+    expect(decodeLedger(encodeLedger(fullLedger()))).toEqual({ ok: true, version: SAVE_VERSION, data: fullLedger() });
+    expect(decodeLedger(encodeLedger(EMPTY_LEDGER))).toEqual({ ok: true, version: SAVE_VERSION, data: EMPTY_LEDGER });
+  });
+
+  it('drops unknown fields and zero assignments', () => {
+    const result = tamper((save) => {
+      save.extra = true;
+      save.accounts[0].color = 'red';
+      save.assignments['2026-02'] = { 'c-rent': 0 };
+    });
+    expect(result).toEqual({ ok: true, version: SAVE_VERSION, data: fullLedger() });
+  });
+
+  it.each<[string, (save: Record<string, any>) => void, string]>([
+    ['a future version', (s) => (s.version = SAVE_VERSION + 1), `Unsupported save version: ${SAVE_VERSION + 1}.`],
+    ['no version', (s) => delete s.version, 'Unsupported save version: undefined.'],
+    ['a fractional amount', (s) => (s.transactions[1].amount = 12.34), 'Transactions #2 in the save is damaged.'],
+    ['a negative amount', (s) => (s.transactions[1].amount = -5), 'Transactions #2 in the save is damaged.'],
+    ['an impossible date', (s) => (s.transactions[0].date = '2026-02-30'), 'Transactions #1 in the save is damaged.'],
+    ['a transfer with a category', (s) => (s.transactions[2].categoryId = 'c-rent'), 'Transactions #3 in the save is damaged.'],
+    ['a duplicate id', (s) => (s.accounts[1].id = 'bank'), 'The save has duplicate accounts.'],
+    ['a missing account', (s) => (s.transactions[0].accountId = 'gone'), 'A transaction refers to something that is missing.'],
+    ['a transfer to itself', (s) => (s.transactions[2].toAccountId = 'bank'), 'A transaction refers to something that is missing.'],
+    ['spending from income', (s) => (s.transactions[1].categoryId = 'c-salary'), 'A transaction refers to something that is missing.'],
+    ['a missing group', (s) => (s.categories[0].groupId = 'gone'), 'A category belongs to a missing group.'],
+    ['a bad rule frequency', (s) => (s.recurring[0].frequency.day = 32), 'Recurring rules #1 in the save is damaged.'],
+    ['a rule ending before it starts', (s) => (s.recurring[1].end = '2025-01-01'), 'Recurring rules #2 in the save is damaged.'],
+    ['a goal on income', (s) => (s.goals[0].categoryId = 'c-salary'), 'A goal refers to a missing category.'],
+    ['an assignment to nothing', (s) => (s.assignments['2026-01'].gone = 5), 'An assignment refers to a missing category.'],
+    ['a bad month key', (s) => (s.assignments['2026-13'] = { 'c-rent': 5 }), 'The save is missing required fields.'],
+    ['an unknown currency', (s) => (s.settings.currency = 'XXX'), 'The save is missing required fields.'],
+    ['no account list', (s) => delete s.accounts, 'The save has no accounts list.'],
+  ])('rejects %s', (_, change, error) => {
+    expect(tamper(change)).toEqual({ ok: false, error });
+  });
+
+  it('rejects text that is not a save', () => {
+    expect(decodeLedger('nope')).toEqual({ ok: false, error: 'The save is not valid JSON.' });
+    expect(decodeLedger('[]')).toEqual({ ok: false, error: 'The save has an unexpected shape.' });
+  });
+});
+
+describe('repository', () => {
+  it('starts empty, saves and loads', async () => {
+    const memory = memoryStore();
+    const repository = createLedgerRepository(memory.store);
+    expect(await repository.load()).toEqual({ status: 'ready', data: EMPTY_LEDGER });
+    await repository.save(fullLedger());
+    expect(await createLedgerRepository(memory.store).load()).toEqual({ status: 'ready', data: fullLedger() });
+  });
+
+  it('reports a damaged save and sets it aside when starting over', async () => {
+    const memory = memoryStore({ [SAVE_KEY]: '{"version":1}' });
+    const repository = createLedgerRepository(memory.store);
+    const result = await repository.load();
+    expect(result).toEqual({ status: 'damaged', error: 'The save has no accounts list.', raw: '{"version":1}' });
+    expect(await repository.reset('{"version":1}')).toEqual(EMPTY_LEDGER);
+    expect(memory.values.get(DAMAGED_KEY)).toBe('{"version":1}');
+    expect(JSON.parse(memory.values.get(SAVE_KEY)!).version).toBe(SAVE_VERSION);
+  });
+
+  it('reports storage failures without touching anything', async () => {
+    const broken: KeyValueStore = {
+      getItem: async () => {
+        throw new Error('disk gone');
+      },
+      setItem: async () => {},
+    };
+    expect(await createLedgerRepository(broken).load()).toEqual({ status: 'unavailable', error: 'Error: disk gone' });
+  });
+
+  it('writes in order even when a slower write was started first', async () => {
+    const written: string[] = [];
+    let calls = 0;
+    // The first write takes a while; the second would land first if writes overlapped.
+    const slow: KeyValueStore = {
+      getItem: async () => null,
+      setItem: async (_, value) => {
+        if (calls++ === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+        written.push(value);
+      },
+    };
+    const repository = createLedgerRepository(slow);
+    await Promise.all([repository.save(EMPTY_LEDGER), repository.save(fullLedger())]);
+    expect(written.map((raw) => JSON.parse(raw).settings.currency)).toEqual(['USD', 'EUR']);
+  });
+});

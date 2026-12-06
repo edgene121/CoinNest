@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+expo-env.d.ts
+.metro-health-check*
+
+# build output
+dist/
+web-build/
+coverage/
+*.tsbuildinfo
+/android
+/ios
+
+# secrets and signing material
+.env*.local
+*.jks
+*.keystore
+*.key
+*.pem
+*.p8
+*.p12
+
+# logs and OS files
+npm-debug.*
+.DS_Store
