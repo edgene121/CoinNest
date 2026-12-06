@@ -13,6 +13,7 @@ import {
   Account,
   Category,
   CategoryRule,
+  Debt,
   CategoryGroup,
   Frequency,
   ImportProfile,
@@ -24,6 +25,7 @@ import {
   Transaction,
   TransactionTemplate,
 } from '../domain/model';
+import { MAX_APR_BPS } from '../domain/debts/amortization';
 import { DATE_FORMATS } from '../domain/import/formats';
 import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
 import { frequencyError } from '../domain/recurring';
@@ -36,7 +38,7 @@ type Json = Record<string, unknown>;
 /** Steps from version n (the key) to version n + 1. */
 const UPGRADES: Record<number, (save: Json) => Json> = {
   // Stage 2 added categorization rules and statement imports.
-  1: (save) => ({ ...save, version: 2, rules: [], importProfiles: [], imports: [] }),
+  1: (save) => ({ ...save, version: 2, rules: [], debts: [], importProfiles: [], imports: [] }),
 };
 
 export type DecodeResult = { ok: true; data: Ledger; version: number } | { ok: false; error: string };
@@ -219,6 +221,27 @@ function parseRule(value: unknown): CategoryRule | null {
   return rule;
 }
 
+function parseDebt(value: unknown): Debt | null {
+  if (!isRecord(value)) return null;
+  const { id, name, aprBps, minimum, accountId, balance, loan } = value;
+  if (!isId(id) || !isText(name, MAX_TEXT) || !isPositive(minimum)) return null;
+  if (typeof aprBps !== 'number' || !Number.isInteger(aprBps) || aprBps < 0 || aprBps > MAX_APR_BPS) return null;
+  if ((accountId === undefined) === (balance === undefined)) return null;
+  if (accountId !== undefined && !isId(accountId)) return null;
+  if (balance !== undefined && (!isMoney(balance) || balance < 0)) return null;
+  const debt: Debt = { id, name, aprBps, minimum };
+  if (accountId !== undefined) debt.accountId = accountId;
+  if (balance !== undefined) debt.balance = balance;
+  if (loan !== undefined) {
+    if (!isRecord(loan)) return null;
+    const { principal, termMonths, firstPayment } = loan;
+    if (!isPositive(principal) || typeof termMonths !== 'number' || !Number.isInteger(termMonths) || termMonths < 1 || termMonths > 600) return null;
+    if (!isMonthKey(firstPayment)) return null;
+    debt.loan = { principal, termMonths, firstPayment };
+  }
+  return debt;
+}
+
 function parseAssignments(value: unknown): Ledger['assignments'] | null {
   if (!isRecord(value)) return null;
   const result: Ledger['assignments'] = {};
@@ -273,6 +296,9 @@ export function consistencyError(ledger: Ledger): string | null {
   if (ledger.rules.some((rule) => !categories.has(rule.categoryId) || (rule.accountId !== undefined && !accounts.has(rule.accountId)))) {
     return 'A categorization rule refers to something that is missing.';
   }
+  if (ledger.debts.some((debt) => debt.accountId !== undefined && !accounts.has(debt.accountId))) {
+    return 'A debt follows a missing account.';
+  }
   if ([...ledger.importProfiles, ...ledger.imports].some((item) => !accounts.has(item.accountId))) {
     return 'An import refers to a missing account.';
   }
@@ -309,12 +335,13 @@ export function decodeLedger(raw: string): DecodeResult {
   const recurring = parseList(current.recurring, parseRecurring, 'recurring rules');
   const goals = parseList(current.goals, parseGoal, 'goals');
   const rules = parseList(current.rules, parseRule, 'rules');
+  const debts = parseList(current.debts, parseDebt, 'debts');
   const imports = parseList(current.imports, parseImport, 'imports');
   const importProfiles = Array.isArray(current.importProfiles) ? current.importProfiles.map(parseProfile) : null;
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, imports]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, imports]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
@@ -329,6 +356,7 @@ export function decodeLedger(raw: string): DecodeResult {
     recurring,
     goals,
     rules,
+    debts,
     importProfiles,
     imports,
     assignments,

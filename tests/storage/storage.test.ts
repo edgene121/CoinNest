@@ -139,10 +139,10 @@ describe('repository', () => {
 });
 
 describe('upgrading older saves', () => {
-  /** A save exactly as stage 1 (version 1) wrote it: no rules or imports. */
+  /** A save exactly as stage 1 (version 1) wrote it: no rules, debts or imports. */
   function stage1Save(): string {
-    const { rules, importProfiles, imports, ...rest } = JSON.parse(encodeLedger(fullLedger()));
-    expect([rules, importProfiles, imports]).toEqual([[], [], []]);
+    const { rules, debts, importProfiles, imports, ...rest } = JSON.parse(encodeLedger(fullLedger()));
+    expect([rules, debts, importProfiles, imports]).toEqual([[], [], [], []]);
     return JSON.stringify({ ...rest, version: 1 });
   }
 

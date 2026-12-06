@@ -95,6 +95,7 @@ export function deleteAccountError(ledger: Ledger, id: string): string | null {
   if (ledger.recurring.some((rule) => rule.template.accountId === id || rule.template.toAccountId === id)) {
     return 'Recurring transactions still use this account.';
   }
+  if (ledger.debts.some((debt) => debt.accountId === id)) return 'A debt follows this account.';
   return null;
 }
 

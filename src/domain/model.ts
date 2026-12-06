@@ -3,13 +3,14 @@ import { DayKey, MonthKey } from './date';
 import type { ColumnMapping } from './import/mapping';
 import { Money } from './money';
 
-export type AccountKind = 'cash' | 'bank' | 'card' | 'savings';
+export type AccountKind = 'cash' | 'bank' | 'card' | 'savings' | 'loan';
 
 export const ACCOUNT_KINDS: readonly { kind: AccountKind; label: string }[] = [
   { kind: 'cash', label: 'Cash' },
   { kind: 'bank', label: 'Bank' },
   { kind: 'card', label: 'Card' },
   { kind: 'savings', label: 'Savings' },
+  { kind: 'loan', label: 'Loan' },
 ];
 
 export interface Account {
@@ -106,6 +107,22 @@ export interface SavingsGoal {
  */
 export type OverspendRule = 'carry' | 'reset';
 
+/** A debt being paid off: a card or loan account, or a balance entered by hand. */
+export interface Debt {
+  id: string;
+  name: string;
+  /** Annual interest rate in basis points (549 = 5.49%). */
+  aprBps: number;
+  /** The smallest payment the lender accepts each month. */
+  minimum: Money;
+  /** When set, the balance is what this account owes. */
+  accountId?: string;
+  /** What is owed, for debts not tracked as an account. */
+  balance?: Money;
+  /** The original terms of an installment loan, for comparing progress with its schedule. */
+  loan?: { principal: Money; termMonths: number; firstPayment: MonthKey };
+}
+
 /** Sorts imported transactions into categories. Every condition given must hold; the first matching rule wins. */
 export interface CategoryRule {
   id: string;
@@ -151,6 +168,7 @@ export interface Ledger {
   recurring: RecurringRule[];
   goals: SavingsGoal[];
   rules: CategoryRule[];
+  debts: Debt[];
   importProfiles: ImportProfile[];
   imports: ImportRecord[];
   settings: Settings;
@@ -195,6 +213,7 @@ export const EMPTY_LEDGER: Ledger = {
   recurring: [],
   goals: [],
   rules: [],
+  debts: [],
   importProfiles: [],
   imports: [],
   settings: { currency: 'USD', overspend: 'carry' },
