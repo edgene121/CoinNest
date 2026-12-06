@@ -10,8 +10,11 @@ import { AccountEditor } from './screens/AccountEditor';
 import { AccountsScreen } from './screens/AccountsScreen';
 import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
+import { DebtEditor } from './screens/DebtEditor';
+import { DebtsScreen } from './screens/DebtsScreen';
 import { GoalEditor } from './screens/GoalEditor';
 import { ImportScreen } from './screens/ImportScreen';
+import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
 import { ReportsScreen } from './screens/ReportsScreen';
@@ -39,6 +42,9 @@ export type Overlay =
   | { name: 'recurring'; id?: string }
   | { name: 'categories' }
   | { name: 'import' }
+  | { name: 'debts' }
+  | { name: 'debt'; id?: string }
+  | { name: 'loan'; id: string }
   | { name: 'rules' }
   | { name: 'settings' };
 
@@ -88,6 +94,12 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
         return <ImportScreen {...common} />;
       case 'rules':
         return <RulesScreen {...common} />;
+      case 'debts':
+        return <DebtsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
+      case 'debt':
+        return <DebtEditor {...common} id={current.id} />;
+      case 'loan':
+        return <LoanScreen ledger={ledger} id={current.id} today={api.today} onDone={close} />;
     }
   }
 

@@ -25,6 +25,7 @@ export function AccountsScreen({ ledger, open, showActivity }: Props) {
         <Heading>Accounts</Heading>
         <Button label="Add account" onPress={() => open({ name: 'account' })} />
       </View>
+      <Button label="Debts and payoff plan" quiet onPress={() => open({ name: 'debts' })} />
       <Card>
         <Text style={text.muted}>Net worth</Text>
         <Amount value={netWorth} colored />
