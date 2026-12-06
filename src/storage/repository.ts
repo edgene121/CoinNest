@@ -12,6 +12,8 @@ export const SAVE_KEY = 'coinnest/ledger';
 export const DAMAGED_KEY = 'coinnest/ledger.damaged';
 /** The save as written by an older version, kept before it is upgraded. */
 export const OLD_VERSION_KEY = (version: number) => `coinnest/ledger.v${version}`;
+/** The save as it was before the last restore from a backup. */
+export const BEFORE_RESTORE_KEY = 'coinnest/ledger.before-restore';
 
 export type LoadResult =
   | { status: 'ready'; data: Ledger }
@@ -25,6 +27,8 @@ export interface LedgerRepository {
   save(data: Ledger): Promise<void>;
   /** Sets a damaged save aside and starts an empty ledger. */
   reset(damagedRaw: string): Promise<Ledger>;
+  /** Replaces the ledger with a restored one, keeping the current save aside first. */
+  restore(data: Ledger): Promise<void>;
 }
 
 export function createLedgerRepository(store: KeyValueStore): LedgerRepository {
@@ -58,6 +62,13 @@ export function createLedgerRepository(store: KeyValueStore): LedgerRepository {
       await put(DAMAGED_KEY, damagedRaw);
       await save(EMPTY_LEDGER);
       return EMPTY_LEDGER;
+    },
+    async restore(data) {
+      // Wait for queued writes so the copy set aside is the latest save.
+      await pending;
+      const current = await store.getItem(SAVE_KEY);
+      if (current !== null) await put(BEFORE_RESTORE_KEY, current);
+      await save(data);
     },
   };
 }
