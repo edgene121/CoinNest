@@ -133,7 +133,7 @@ describe('accounts and activity', () => {
     const app = await start(memoryStore({ [SAVE_KEY]: encodeLedger(ledger) }));
     await tab('Activity');
     expect(screen.getByText('2 transactions')).toBeOnTheScreen();
-    await type('Search payee, note or category', 'market');
+    await type('Search payee, note, category or #tag', 'market');
     expect(screen.getByText('1 transaction')).toBeOnTheScreen();
 
     await pressLabel('Corner Market, -$12.00. Edit');

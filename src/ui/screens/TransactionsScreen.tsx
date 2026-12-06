@@ -11,6 +11,13 @@ import { useMoney } from '../theme';
 
 const PAGE = 100;
 
+const STATUSES: readonly { value: TransactionFilter['status']; label: string }[] = [
+  { value: undefined, label: 'Any status' },
+  { value: 'uncleared', label: 'Uncleared' },
+  { value: 'cleared', label: 'Cleared' },
+  { value: 'reconciled', label: 'Reconciled' },
+];
+
 const KINDS: readonly { value: Transaction['kind'] | undefined; label: string }[] = [
   { value: undefined, label: 'All' },
   { value: 'expense', label: 'Spending' },
@@ -21,13 +28,23 @@ const KINDS: readonly { value: Transaction['kind'] | undefined; label: string }[
 /** "Groceries · Checking", "Checking → Savings", with the payee first when there is one. */
 export function describeTransaction(ledger: Ledger, transaction: Transaction): { title: string; detail: string } {
   const account = (id: string | undefined) => ledger.accounts.find((item) => item.id === id)?.name ?? '?';
-  const category = ledger.categories.find((item) => item.id === transaction.categoryId)?.name ?? '';
+  const category =
+    transaction.splits !== undefined
+      ? `Split: ${transaction.splits.map((part) => ledger.categories.find((item) => item.id === part.categoryId)?.name ?? '?').join(', ')}`
+      : (ledger.categories.find((item) => item.id === transaction.categoryId)?.name ?? '');
   const where =
     transaction.kind === 'transfer'
       ? `${account(transaction.accountId)} → ${account(transaction.toAccountId)}`
       : `${category} · ${account(transaction.accountId)}`;
   const title = transaction.payee !== '' ? transaction.payee : transaction.kind === 'transfer' ? 'Transfer' : category;
-  const extras = [where, transaction.note, transaction.recurringId !== undefined ? 'recurring' : ''].filter((part) => part !== '');
+  const extras = [
+    where,
+    transaction.note,
+    (transaction.tags ?? []).map((tag) => `#${tag}`).join(' '),
+    transaction.recurringId !== undefined ? 'recurring' : '',
+    transaction.attachments !== undefined ? `${transaction.attachments.length} attached` : '',
+    transaction.status ?? '',
+  ].filter((part) => part !== '');
   return { title, detail: extras.join(' · ') };
 }
 
@@ -55,6 +72,7 @@ export function TransactionsScreen({ ledger, filter, onFilter, open }: Props) {
   const narrowed = [
     filter.accountId !== undefined && ledger.accounts.find((account) => account.id === filter.accountId)?.name,
     filter.categoryId !== undefined && ledger.categories.find((category) => category.id === filter.categoryId)?.name,
+    filter.tag !== undefined && `#${filter.tag}`,
     filter.from !== undefined && filter.to !== undefined && `${filter.from} to ${filter.to}`,
   ].filter((part): part is string => typeof part === 'string');
 
@@ -70,16 +88,26 @@ export function TransactionsScreen({ ledger, filter, onFilter, open }: Props) {
         </Text>
         <Button label="Add" onPress={() => open({ name: 'transaction', preset: filter })} />
       </View>
-      <Field label="Search payee, note or category" value={filter.text ?? ''} onChangeText={(value) => onFilter({ ...filter, text: value })} />
+      <Field label="Search payee, note, category or #tag" value={filter.text ?? ''} onChangeText={(value) => onFilter({ ...filter, text: value })} />
       <View style={text.wrap} accessibilityRole="radiogroup" accessibilityLabel="Kind">
         {KINDS.map((kind) => (
           <Chip key={kind.label} label={kind.label} selected={filter.kind === kind.value} onPress={() => onFilter({ ...filter, kind: kind.value })} />
         ))}
       </View>
+      <View style={text.wrap} accessibilityRole="radiogroup" accessibilityLabel="Statement status">
+        {STATUSES.map((status) => (
+          <Chip
+            key={status.label}
+            label={status.label}
+            selected={filter.status === status.value}
+            onPress={() => onFilter({ ...filter, status: status.value })}
+          />
+        ))}
+      </View>
       {narrowed.length > 0 && (
         <View style={text.spread}>
           <Text style={[text.muted, text.fill]}>Only {narrowed.join(' · ')}</Text>
-          <Button label="Show all" quiet onPress={() => onFilter({ text: filter.text, kind: filter.kind })} />
+          <Button label="Show all" quiet onPress={() => onFilter({ text: filter.text, kind: filter.kind, status: filter.status })} />
         </View>
       )}
       <Text style={text.muted}>
