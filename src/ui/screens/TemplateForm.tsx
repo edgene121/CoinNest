@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { Currency, amountToInput, parseAmount } from '../../domain/money';
+import { Currency, ParseResult, amountToInput, parseAmount } from '../../domain/money';
 import { Ledger, Split, TransactionKind, TransactionTemplate } from '../../domain/model';
 import { accountCurrency } from '../../domain/currency/convert';
 import { unallocated } from '../../domain/splits';
@@ -283,7 +283,8 @@ function SplitFields(props: {
     onChange(rest.length === 1 ? { splits: [], categoryId: rest[0].categoryId } : { splits: rest });
   };
   const total = parseAmount(state.amount, currency);
-  const parts = state.splits.map((part) => parseAmount(part.amount, currency));
+  // A part not filled in yet counts as nothing.
+  const parts = state.splits.map((part): ParseResult => (part.amount.trim() === '' ? { ok: true, amount: 0 } : parseAmount(part.amount, currency)));
   const left =
     total.ok && parts.every((part) => part.ok)
       ? unallocated(
