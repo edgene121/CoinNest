@@ -17,10 +17,12 @@ import {
   Debt,
   ExchangeRate,
   CategoryGroup,
+  ForecastSettings,
   Frequency,
   ImportProfile,
   ImportRecord,
   Ledger,
+  PlannedItem,
   Reconciliation,
   RecurringRule,
   Split,
@@ -45,8 +47,19 @@ type Json = Record<string, unknown>;
 
 /** Steps from version n (the key) to version n + 1. */
 const UPGRADES: Record<number, (save: Json) => Json> = {
-  // Stage 2 added categorization rules and statement imports.
-  1: (save) => ({ ...save, version: 2, rules: [], debts: [], rates: [], reconciliations: [], importProfiles: [], imports: [] }),
+  // Stage 2 added rules, debts, exchange rates, reconciliation, the forecast and statement imports.
+  1: (save) => ({
+    ...save,
+    version: 2,
+    rules: [],
+    debts: [],
+    rates: [],
+    reconciliations: [],
+    planned: [],
+    forecast: { thresholds: {}, budgetSpending: true },
+    importProfiles: [],
+    imports: [],
+  }),
 };
 
 export type DecodeResult = { ok: true; data: Ledger; version: number } | { ok: false; error: string };
@@ -321,6 +334,26 @@ function parseReconciliation(value: unknown): Reconciliation | null {
   return record;
 }
 
+function parsePlanned(value: unknown): PlannedItem | null {
+  if (!isRecord(value)) return null;
+  const { id, date, kind, amount, accountId, categoryId, note } = value;
+  if (!isId(id) || !isSaneDay(date) || (kind !== 'income' && kind !== 'expense') || !isPositive(amount) || !isId(accountId)) return null;
+  if (!isText(note, MAX_NOTE) || (categoryId !== undefined && (kind !== 'expense' || !isId(categoryId)))) return null;
+  const item: PlannedItem = { id, date, kind, amount, accountId, note };
+  if (categoryId !== undefined) item.categoryId = categoryId;
+  return item;
+}
+
+function parseForecast(value: unknown): ForecastSettings | null {
+  if (!isRecord(value) || typeof value.budgetSpending !== 'boolean' || !isRecord(value.thresholds)) return null;
+  const thresholds: Record<string, number> = {};
+  for (const [accountId, amount] of Object.entries(value.thresholds)) {
+    if (!isMoney(amount)) return null;
+    thresholds[accountId] = amount;
+  }
+  return { thresholds, budgetSpending: value.budgetSpending };
+}
+
 function parseAssignments(value: unknown): Ledger['assignments'] | null {
   if (!isRecord(value)) return null;
   const result: Ledger['assignments'] = {};
@@ -388,6 +421,10 @@ export function consistencyError(ledger: Ledger): string | null {
   if ([...ledger.importProfiles, ...ledger.imports, ...ledger.reconciliations].some((item) => !accounts.has(item.accountId))) {
     return 'An import refers to a missing account.';
   }
+  if (ledger.planned.some((item) => !accounts.has(item.accountId) || (item.categoryId !== undefined && !categories.has(item.categoryId)))) {
+    return 'A planned item refers to something that is missing.';
+  }
+  if (Object.keys(ledger.forecast.thresholds).some((id) => !accounts.has(id))) return 'A balance warning refers to a missing account.';
   if (ledger.goals.some((goal) => !categories.has(goal.categoryId) || isIncomeCategory(ledger, goal.categoryId))) {
     return 'A goal refers to a missing category.';
   }
@@ -425,16 +462,18 @@ export function decodeLedger(raw: string): DecodeResult {
   const rates = parseList(current.rates, parseExchangeRate, 'exchange rates');
   const reconciliations = parseList(current.reconciliations, parseReconciliation, 'reconciliations');
   const imports = parseList(current.imports, parseImport, 'imports');
+  const planned = parseList(current.planned, parsePlanned, 'planned items');
   const importProfiles = Array.isArray(current.importProfiles) ? current.importProfiles.map(parseProfile) : null;
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, reconciliations, imports]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, reconciliations, imports, planned]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
   const settings = parseSettings(current.settings);
-  if (assignments === null || settings === null) return { ok: false, error: 'The save is missing required fields.' };
+  const forecast = parseForecast(current.forecast);
+  if (assignments === null || settings === null || forecast === null) return { ok: false, error: 'The save is missing required fields.' };
 
   const data = {
     accounts,
@@ -447,6 +486,8 @@ export function decodeLedger(raw: string): DecodeResult {
     debts,
     rates,
     reconciliations,
+    planned,
+    forecast,
     importProfiles,
     imports,
     assignments,

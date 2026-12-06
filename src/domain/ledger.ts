@@ -128,6 +128,8 @@ export function deleteAccount(ledger: Ledger, id: string): Ledger {
     importProfiles: ledger.importProfiles.filter((profile) => profile.accountId !== id),
     imports: ledger.imports.filter((record) => record.accountId !== id),
     reconciliations: ledger.reconciliations.filter((record) => record.accountId !== id),
+    planned: ledger.planned.filter((item) => item.accountId !== id),
+    forecast: { ...ledger.forecast, thresholds: Object.fromEntries(Object.entries(ledger.forecast.thresholds).filter(([key]) => key !== id)) },
   };
 }
 
@@ -214,7 +216,14 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
   const category = ledger.categories.find((item) => item.id === id);
   if (category === undefined) return ledger;
   const remaining = ledger.categories.filter((item) => item.id !== id);
-  if (!categoryInUse(ledger, id)) return { ...ledger, categories: remaining };
+  // Planned items only point at an envelope to avoid counting it twice; they follow a merge or forget the category.
+  const movePlanned = (to?: string) =>
+    ledger.planned.map((item) => {
+      if (item.categoryId !== id) return item;
+      const { categoryId: _old, ...rest } = item;
+      return to === undefined ? rest : { ...rest, categoryId: to };
+    });
+  if (!categoryInUse(ledger, id)) return { ...ledger, categories: remaining, planned: movePlanned() };
 
   const target = ledger.categories.find((item) => item.id === mergeInto && item.id !== id);
   const kindOf = (item: Category) => ledger.groups.find((group) => group.id === item.groupId)?.kind;
@@ -232,6 +241,7 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
   return {
     ...ledger,
     categories: remaining,
+    planned: movePlanned(target.id),
     assignments,
     transactions: ledger.transactions.map((transaction) =>
       transaction.categoryId === id ? { ...transaction, categoryId: target.id } : remapSplits(transaction, id, target.id),

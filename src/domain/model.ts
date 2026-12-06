@@ -66,6 +66,29 @@ export interface Attachment {
   addedOn: DayKey;
 }
 
+/** A one-off income or expense expected later, such as a car repair or a tax refund, for the forecast. */
+export interface PlannedItem {
+  id: string;
+  date: DayKey;
+  kind: 'income' | 'expense';
+  /** Positive, in the account's currency. */
+  amount: Money;
+  accountId: string;
+  /** For spending: the envelope it comes out of, so budgeted spending there is not counted twice. */
+  categoryId?: string;
+  note: string;
+}
+
+export interface ForecastSettings {
+  /**
+   * Warn when an account is projected to drop below this balance. Accounts not
+   * listed use zero, except cards and loans, which have no warning.
+   */
+  thresholds: Record<string, Money>;
+  /** Count money assigned to envelopes as spending still to come. */
+  budgetSpending: boolean;
+}
+
 /** Whether a transaction has been matched against a bank statement. Absent means not yet. */
 export type ClearedStatus = 'cleared' | 'reconciled';
 
@@ -226,6 +249,8 @@ export interface Ledger {
   debts: Debt[];
   rates: ExchangeRate[];
   reconciliations: Reconciliation[];
+  planned: PlannedItem[];
+  forecast: ForecastSettings;
   importProfiles: ImportProfile[];
   imports: ImportRecord[];
   settings: Settings;
@@ -273,6 +298,8 @@ export const EMPTY_LEDGER: Ledger = {
   debts: [],
   rates: [],
   reconciliations: [],
+  planned: [],
+  forecast: { thresholds: {}, budgetSpending: true },
   importProfiles: [],
   imports: [],
   settings: { currency: 'USD', overspend: 'carry' },
