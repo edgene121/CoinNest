@@ -13,6 +13,7 @@ import {
   Account,
   Category,
   CategoryRule,
+  Attachment,
   Debt,
   ExchangeRate,
   CategoryGroup,
@@ -20,7 +21,9 @@ import {
   ImportProfile,
   ImportRecord,
   Ledger,
+  Reconciliation,
   RecurringRule,
+  Split,
   SavingsGoal,
   Settings,
   Transaction,
@@ -30,7 +33,10 @@ import { rateError } from '../domain/currency/rates';
 import { MAX_APR_BPS } from '../domain/debts/amortization';
 import { DATE_FORMATS } from '../domain/import/formats';
 import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
+import { attachmentsError } from '../domain/attachments';
 import { frequencyError } from '../domain/recurring';
+import { MAX_SPLITS, categoryParts } from '../domain/splits';
+import { tagsError } from '../domain/tags';
 import { MAX_NOTE, MAX_TEXT, isIncomeCategory } from '../domain/transactions';
 
 export const SAVE_VERSION = 2;
@@ -40,7 +46,7 @@ type Json = Record<string, unknown>;
 /** Steps from version n (the key) to version n + 1. */
 const UPGRADES: Record<number, (save: Json) => Json> = {
   // Stage 2 added categorization rules and statement imports.
-  1: (save) => ({ ...save, version: 2, rules: [], debts: [], rates: [], importProfiles: [], imports: [] }),
+  1: (save) => ({ ...save, version: 2, rules: [], debts: [], rates: [], reconciliations: [], importProfiles: [], imports: [] }),
 };
 
 export type DecodeResult = { ok: true; data: Ledger; version: number } | { ok: false; error: string };
@@ -105,22 +111,71 @@ function parseTemplate(value: Json): TransactionTemplate | null {
   }
   if (kind === 'transfer') {
     if (!isId(toAccountId) || categoryId !== undefined) return null;
-    if (toAmount === undefined) return { kind, amount, accountId, toAccountId, payee, note };
-    return isPositive(toAmount) ? { kind, amount, accountId, toAccountId, toAmount, payee, note } : null;
+    const tags = parseTags(value.tags);
+    if (tags === null || value.splits !== undefined) return null;
+    if (toAmount === undefined) return withTags({ kind, amount, accountId, toAccountId, payee, note }, tags);
+    return isPositive(toAmount) ? withTags({ kind, amount, accountId, toAccountId, toAmount, payee, note }, tags) : null;
   }
-  if (!isId(categoryId) || toAccountId !== undefined || toAmount !== undefined) return null;
-  return { kind, amount, accountId, categoryId, payee, note };
+  if (toAccountId !== undefined || toAmount !== undefined) return null;
+  const tags = parseTags(value.tags);
+  if (tags === null) return null;
+  if (value.splits !== undefined) {
+    const splits = parseSplits(value.splits);
+    if (splits === null || categoryId !== undefined || splits.reduce((total, split) => total + split.amount, 0) !== amount) return null;
+    return withTags({ kind, amount, accountId, splits, payee, note }, tags);
+  }
+  if (!isId(categoryId)) return null;
+  return withTags({ kind, amount, accountId, categoryId, payee, note }, tags);
+}
+
+function withTags(template: TransactionTemplate, tags: string[] | undefined): TransactionTemplate {
+  return tags === undefined ? template : { ...template, tags };
+}
+
+function parseTags(value: unknown): string[] | undefined | null {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) && value.length > 0 && tagsError(value as string[]) === null ? (value as string[]) : null;
+}
+
+function parseSplits(value: unknown): Split[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value.length > MAX_SPLITS) return null;
+  const splits: Split[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || !isId(item.categoryId) || !isPositive(item.amount) || !isText(item.note, MAX_NOTE)) return null;
+    splits.push({ categoryId: item.categoryId, amount: item.amount, note: item.note });
+  }
+  return splits;
+}
+
+function parseAttachments(value: unknown): Attachment[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const attachments: Attachment[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || !isId(item.id) || typeof item.name !== 'string' || typeof item.mimeType !== 'string' || !isSaneDay(item.addedOn)) {
+      return null;
+    }
+    const attachment: Attachment = { id: item.id, name: item.name, mimeType: item.mimeType, addedOn: item.addedOn };
+    if (item.size !== undefined) attachment.size = item.size as number;
+    if (item.uri !== undefined) attachment.uri = item.uri as string;
+    attachments.push(attachment);
+  }
+  return attachmentsError(attachments) === null ? attachments : null;
 }
 
 function parseTransaction(value: unknown): Transaction | null {
   if (!isRecord(value)) return null;
   const template = parseTemplate(value);
-  const { id, date, recurringId, importId } = value;
-  if (template === null || !isId(id) || !isSaneDay(date)) return null;
+  const { id, date, recurringId, importId, status } = value;
+  const attachments = parseAttachments(value.attachments);
+  if (template === null || attachments === null || !isId(id) || !isSaneDay(date)) return null;
   if ((recurringId !== undefined && !isId(recurringId)) || (importId !== undefined && !isId(importId))) return null;
+  if (status !== undefined && status !== 'cleared' && status !== 'reconciled') return null;
   const transaction: Transaction = { id, date, ...template };
   if (recurringId !== undefined) transaction.recurringId = recurringId;
   if (importId !== undefined) transaction.importId = importId;
+  if (attachments !== undefined) transaction.attachments = attachments;
+  if (status !== undefined) transaction.status = status;
   return transaction;
 }
 
@@ -256,6 +311,16 @@ function parseExchangeRate(value: unknown): ExchangeRate | null {
   return rateError(parsed) === null && isSaneDay(date) ? parsed : null;
 }
 
+function parseReconciliation(value: unknown): Reconciliation | null {
+  if (!isRecord(value)) return null;
+  const { id, accountId, date, balance, count, adjustmentId } = value;
+  if (!isId(id) || !isId(accountId) || !isSaneDay(date) || !isMoney(balance)) return null;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || (adjustmentId !== undefined && !isId(adjustmentId))) return null;
+  const record: Reconciliation = { id, accountId, date, balance, count };
+  if (adjustmentId !== undefined) record.adjustmentId = adjustmentId;
+  return record;
+}
+
 function parseAssignments(value: unknown): Ledger['assignments'] | null {
   if (!isRecord(value)) return null;
   const result: Ledger['assignments'] = {};
@@ -303,8 +368,9 @@ export function consistencyError(ledger: Ledger): string | null {
   const templateBroken = (template: TransactionTemplate) =>
     !accounts.has(template.accountId) ||
     (template.toAccountId !== undefined && (!accounts.has(template.toAccountId) || template.toAccountId === template.accountId)) ||
-    (template.categoryId !== undefined && !categories.has(template.categoryId)) ||
-    (template.kind === 'expense' && isIncomeCategory(ledger, template.categoryId!));
+    categoryParts(template).some(
+      (part) => !categories.has(part.categoryId) || (template.kind === 'expense' && isIncomeCategory(ledger, part.categoryId)),
+    );
   const currencyOf = (id: string) => ledger.accounts.find((account) => account.id === id)?.currency ?? ledger.settings.currency;
   const transferMismatch = (template: TransactionTemplate) =>
     template.kind === 'transfer' && (currencyOf(template.accountId) !== currencyOf(template.toAccountId!)) !== (template.toAmount !== undefined);
@@ -319,7 +385,7 @@ export function consistencyError(ledger: Ledger): string | null {
   if (ledger.debts.some((debt) => debt.accountId !== undefined && !accounts.has(debt.accountId))) {
     return 'A debt follows a missing account.';
   }
-  if ([...ledger.importProfiles, ...ledger.imports].some((item) => !accounts.has(item.accountId))) {
+  if ([...ledger.importProfiles, ...ledger.imports, ...ledger.reconciliations].some((item) => !accounts.has(item.accountId))) {
     return 'An import refers to a missing account.';
   }
   if (ledger.goals.some((goal) => !categories.has(goal.categoryId) || isIncomeCategory(ledger, goal.categoryId))) {
@@ -357,12 +423,13 @@ export function decodeLedger(raw: string): DecodeResult {
   const rules = parseList(current.rules, parseRule, 'rules');
   const debts = parseList(current.debts, parseDebt, 'debts');
   const rates = parseList(current.rates, parseExchangeRate, 'exchange rates');
+  const reconciliations = parseList(current.reconciliations, parseReconciliation, 'reconciliations');
   const imports = parseList(current.imports, parseImport, 'imports');
   const importProfiles = Array.isArray(current.importProfiles) ? current.importProfiles.map(parseProfile) : null;
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, imports]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, reconciliations, imports]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
@@ -379,6 +446,7 @@ export function decodeLedger(raw: string): DecodeResult {
     rules,
     debts,
     rates,
+    reconciliations,
     importProfiles,
     imports,
     assignments,

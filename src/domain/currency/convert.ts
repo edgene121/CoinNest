@@ -12,6 +12,7 @@
 import { DayKey } from '../date';
 import { Money } from '../money';
 import { Account, Ledger, Transaction } from '../model';
+import { rescaleSplits } from '../splits';
 import { balances } from '../transactions';
 import { convertOn } from './rates';
 
@@ -85,7 +86,8 @@ export function baseView(ledger: Ledger): BaseView {
     const amount = convert(transaction.amount, currency, transaction.date);
     if (amount === null) continue;
     const { toAmount: _dropped, ...rest } = transaction;
-    transactions.push({ ...rest, amount });
+    // Split parts are spread over the converted total so they still add up exactly.
+    transactions.push(rest.splits === undefined ? { ...rest, amount } : { ...rest, amount, splits: rescaleSplits(rest.splits, amount) });
   }
   const view = { ledger: { ...ledger, accounts, transactions }, missing: missing.list() };
   views.set(ledger, view);

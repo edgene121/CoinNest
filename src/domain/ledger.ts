@@ -17,7 +17,10 @@ import {
   Settings,
   Transaction,
 } from './model';
+import { changesReconciled } from './reconcile';
 import { RecurringDraft, firstIndexAfter, occurrence, recurringError } from './recurring';
+import { remapSplits, tidySplits, usesCategory } from './splits';
+import { normalizeTag } from './tags';
 import { MAX_TEXT, balances, transactionError } from './transactions';
 
 function fail(error: string | null): void {
@@ -124,6 +127,7 @@ export function deleteAccount(ledger: Ledger, id: string): Ledger {
     rules: ledger.rules.filter((rule) => rule.accountId !== id),
     importProfiles: ledger.importProfiles.filter((profile) => profile.accountId !== id),
     imports: ledger.imports.filter((record) => record.accountId !== id),
+    reconciliations: ledger.reconciliations.filter((record) => record.accountId !== id),
   };
 }
 
@@ -193,9 +197,9 @@ export function setCategoryHidden(ledger: Ledger, id: string, hidden: boolean): 
 /** True when deleting the category needs somewhere to move its history. */
 export function categoryInUse(ledger: Ledger, id: string): boolean {
   return (
-    ledger.transactions.some((transaction) => transaction.categoryId === id) ||
+    ledger.transactions.some((transaction) => usesCategory(transaction, id)) ||
+    ledger.recurring.some((rule) => usesCategory(rule.template, id)) ||
     Object.values(ledger.assignments).some((row) => row[id] !== undefined) ||
-    ledger.recurring.some((rule) => rule.template.categoryId === id) ||
     ledger.goals.some((goal) => goal.categoryId === id) ||
     ledger.rules.some((rule) => rule.categoryId === id)
   );
@@ -230,10 +234,12 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
     categories: remaining,
     assignments,
     transactions: ledger.transactions.map((transaction) =>
-      transaction.categoryId === id ? { ...transaction, categoryId: target.id } : transaction,
+      transaction.categoryId === id ? { ...transaction, categoryId: target.id } : remapSplits(transaction, id, target.id),
     ),
     recurring: ledger.recurring.map((rule) =>
-      rule.template.categoryId === id ? { ...rule, template: { ...rule.template, categoryId: target.id } } : rule,
+      rule.template.categoryId === id
+        ? { ...rule, template: { ...rule.template, categoryId: target.id } }
+        : { ...rule, template: remapSplits(rule.template, id, target.id) },
     ),
     goals: ledger.goals.map((goal) => (goal.categoryId === id ? { ...goal, categoryId: target.id } : goal)),
     rules: ledger.rules.map((rule) => (rule.categoryId === id ? { ...rule, categoryId: target.id } : rule)),
@@ -242,15 +248,23 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
 
 // ---------------------------------------------------------------- transactions
 
-export type TransactionDraft = Omit<Transaction, 'id' | 'recurringId' | 'importId'>;
+/** What a form supplies. Attachments and cleared status are managed separately and survive edits. */
+export type TransactionDraft = Omit<Transaction, 'id' | 'recurringId' | 'importId' | 'attachments' | 'status'>;
 
 /** Drops fields that do not apply to the draft's kind, so switching kinds in a form leaves nothing behind. */
 export function normalizeDraft<T extends Omit<TransactionDraft, 'date'>>(draft: T): T {
-  const { toAccountId, categoryId, toAmount, ...rest } = draft;
-  const payee = draft.payee.trim();
-  const note = draft.note.trim();
-  if (draft.kind !== 'transfer') return { ...rest, payee, note, categoryId } as T;
-  return (toAmount === undefined ? { ...rest, payee, note, toAccountId } : { ...rest, payee, note, toAccountId, toAmount }) as T;
+  const { toAccountId, categoryId, toAmount, splits, tags, ...rest } = draft;
+  const base: Record<string, unknown> = { ...rest, payee: draft.payee.trim(), note: draft.note.trim() };
+  const normalized = (tags ?? []).map(normalizeTag).filter((tag): tag is string => tag !== null);
+  if (normalized.length > 0) base.tags = [...new Set(normalized)];
+  if (draft.kind === 'transfer') {
+    base.toAccountId = toAccountId;
+    if (toAmount !== undefined) base.toAmount = toAmount;
+    return base as T;
+  }
+  if (splits === undefined) return { ...base, categoryId } as T;
+  // Parts in the same category are merged; a split left with one category becomes a plain transaction.
+  return tidySplits({ ...base, splits: splits.map((split) => ({ ...split, note: split.note.trim() })) }) as unknown as T;
 }
 
 export function addTransaction(ledger: Ledger, draft: TransactionDraft, id: string): Ledger {
@@ -265,6 +279,9 @@ export function editTransaction(ledger: Ledger, id: string, draft: TransactionDr
   const next: Transaction = { id, ...normalizeDraft(draft) };
   if (current.recurringId !== undefined) next.recurringId = current.recurringId;
   if (current.importId !== undefined) next.importId = current.importId;
+  if (current.attachments !== undefined) next.attachments = current.attachments;
+  // A reconciled transaction whose effect on the account changes must be checked again.
+  if (current.status !== undefined) next.status = changesReconciled(current, next) ? 'cleared' : current.status;
   // A closed account may still appear on the transactions it already had.
   const ignoreClosed = [current.accountId, current.toAccountId].filter((value): value is string => value !== undefined);
   fail(transactionError(ledger, next, { ignoreClosed }));

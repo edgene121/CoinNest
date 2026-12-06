@@ -62,6 +62,7 @@ export function learnedCategory(ledger: Ledger, input: CategorizeInput): string 
   if (payee === '') return null;
   const counts = new Map<string, number>();
   for (const transaction of ledger.transactions) {
+    // Split transactions say little about a payee's usual category, so only plain ones count.
     if (transaction.kind !== input.kind || transaction.categoryId === undefined) continue;
     if (normalizePayee(transaction.payee) !== payee) continue;
     counts.set(transaction.categoryId, (counts.get(transaction.categoryId) ?? 0) + 1);

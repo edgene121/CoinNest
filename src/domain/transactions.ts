@@ -1,7 +1,10 @@
 /** Transaction validation, balances and search. */
 import { DayKey, isDayKey } from './date';
 import { MAX_AMOUNT, Money } from './money';
+import { attachmentsError } from './attachments';
 import { Account, Category, CategoryGroup, Ledger, Transaction, TransactionTemplate } from './model';
+import { categoryParts, splitsError, usesCategory } from './splits';
+import { tagsError } from './tags';
 
 export const MAX_TEXT = 80;
 export const MAX_NOTE = 500;
@@ -65,6 +68,8 @@ export function templateError(
     return account && (!account.closed || options.ignoreClosed?.includes(account.id)) ? account : undefined;
   };
   if (usable(draft.accountId) === undefined) return 'Choose an open account.';
+  if (draft.kind === 'transfer' && draft.splits !== undefined) return 'Transfers cannot be split.';
+  if (draft.tags !== undefined && tagsError(draft.tags) !== null) return tagsError(draft.tags);
   if (draft.payee.length > MAX_TEXT) return `Keep the payee under ${MAX_TEXT} characters.`;
   if (draft.note.length > MAX_NOTE) return `Keep the note under ${MAX_NOTE} characters.`;
 
@@ -81,6 +86,10 @@ export function templateError(
     return null;
   }
   if (draft.toAccountId !== undefined || draft.toAmount !== undefined) return 'Only transfers go to a second account.';
+  if (draft.splits !== undefined) {
+    if (draft.categoryId !== undefined) return 'A split transaction takes its categories from its parts.';
+    return splitsError(ledger, draft.kind, draft.amount, draft.splits);
+  }
   const category = ledger.categories.find((item) => item.id === draft.categoryId);
   if (category === undefined) return 'Choose a category.';
   if (draft.kind === 'expense' && groupOf(ledger.groups, category)?.kind !== 'expense') {
@@ -89,13 +98,23 @@ export function templateError(
   return null;
 }
 
+/** Checks the parts of a transaction that are not about money: tags and attachments. */
+function extrasError(transaction: Omit<Transaction, 'id'>): string | null {
+  if (transaction.tags !== undefined) {
+    const error = tagsError(transaction.tags);
+    if (error !== null) return error;
+  }
+  return transaction.attachments === undefined ? null : attachmentsError(transaction.attachments);
+}
+
 export function transactionError(
   ledger: Pick<Ledger, 'accounts' | 'groups' | 'categories' | 'settings'>,
   transaction: Omit<Transaction, 'id'>,
   options: { ignoreClosed?: readonly string[] } = {},
 ): string | null {
   if (!isDayKey(transaction.date)) return 'Enter the date as YYYY-MM-DD.';
-  return templateError(ledger, transaction, options);
+  if (transaction.kind === 'transfer' && transaction.splits !== undefined) return 'Transfers cannot be split.';
+  return templateError(ledger, transaction, options) ?? extrasError(transaction);
 }
 
 /** Newest first; on the same day, the most recently added first. */
@@ -113,6 +132,9 @@ export interface TransactionFilter {
   /** Matches either side of a transfer. */
   accountId?: string;
   categoryId?: string;
+  tag?: string;
+  /** 'uncleared' matches transactions not yet checked against a statement. */
+  status?: 'uncleared' | 'cleared' | 'reconciled';
   from?: DayKey;
   to?: DayKey;
   minAmount?: Money;
@@ -131,14 +153,18 @@ export function filterTransactions(ledger: Ledger, filter: TransactionFilter): T
     ) {
       return false;
     }
-    if (filter.categoryId !== undefined && transaction.categoryId !== filter.categoryId) return false;
+    if (filter.categoryId !== undefined && !usesCategory(transaction, filter.categoryId)) return false;
+    if (filter.tag !== undefined && !transaction.tags?.includes(filter.tag)) return false;
+    if (filter.status !== undefined && (transaction.status ?? 'uncleared') !== filter.status) return false;
     if (filter.from !== undefined && transaction.date < filter.from) return false;
     if (filter.to !== undefined && transaction.date > filter.to) return false;
     if (filter.minAmount !== undefined && transaction.amount < filter.minAmount) return false;
     if (filter.maxAmount !== undefined && transaction.amount > filter.maxAmount) return false;
     if (needle === '') return true;
-    const category = transaction.categoryId === undefined ? '' : (names.get(transaction.categoryId) ?? '');
-    return [transaction.payee.toLowerCase(), transaction.note.toLowerCase(), category].some((field) =>
+    const categories = categoryParts(transaction).map((part) => names.get(part.categoryId) ?? '');
+    const splitNotes = (transaction.splits ?? []).map((split) => split.note.toLowerCase());
+    const tags = (transaction.tags ?? []).map((tag) => `#${tag}`);
+    return [transaction.payee.toLowerCase(), transaction.note.toLowerCase(), ...categories, ...splitNotes, ...tags].some((field) =>
       field.includes(needle),
     );
   });

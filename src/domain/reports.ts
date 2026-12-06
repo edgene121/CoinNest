@@ -6,6 +6,7 @@ import { baseView, convertedBalances } from './currency/convert';
 import { MonthKey, addMonths, lastDayOf, monthOf, monthRange } from './date';
 import { Money, allocate, sum } from './money';
 import { Ledger } from './model';
+import { categoryParts } from './splits';
 import { isIncomeCategory } from './transactions';
 
 export interface CategorySpending {
@@ -20,12 +21,12 @@ export function spendingByCategory(original: Ledger, month: MonthKey): CategoryS
   const ledger = baseView(original).ledger;
   const totals = new Map<string, Money>();
   for (const transaction of ledger.transactions) {
-    if (transaction.kind === 'transfer' || transaction.categoryId === undefined || monthOf(transaction.date) !== month) {
-      continue;
+    if (monthOf(transaction.date) !== month) continue;
+    for (const part of categoryParts(transaction)) {
+      if (transaction.kind === 'income' && isIncomeCategory(ledger, part.categoryId)) continue;
+      const delta = transaction.kind === 'expense' ? part.amount : -part.amount;
+      totals.set(part.categoryId, (totals.get(part.categoryId) ?? 0) + delta);
     }
-    if (transaction.kind === 'income' && isIncomeCategory(ledger, transaction.categoryId)) continue;
-    const delta = transaction.kind === 'expense' ? transaction.amount : -transaction.amount;
-    totals.set(transaction.categoryId, (totals.get(transaction.categoryId) ?? 0) + delta);
   }
   const rows = [...totals.entries()]
     .filter(([, spent]) => spent > 0)
@@ -48,10 +49,12 @@ export function cashFlow(original: Ledger, from: MonthKey, to: MonthKey): CashFl
   const rows = new Map(monthRange(from, to).map((month) => [month, { month, income: 0, spending: 0, net: 0 }]));
   for (const transaction of ledger.transactions) {
     const row = rows.get(monthOf(transaction.date));
-    if (row === undefined || transaction.kind === 'transfer' || transaction.categoryId === undefined) continue;
-    if (transaction.kind === 'expense') row.spending += transaction.amount;
-    else if (isIncomeCategory(ledger, transaction.categoryId)) row.income += transaction.amount;
-    else row.spending -= transaction.amount;
+    if (row === undefined) continue;
+    for (const part of categoryParts(transaction)) {
+      if (transaction.kind === 'expense') row.spending += part.amount;
+      else if (isIncomeCategory(ledger, part.categoryId)) row.income += part.amount;
+      else row.spending -= part.amount;
+    }
   }
   return [...rows.values()].map((row) => ({ ...row, net: row.income - row.spending }));
 }

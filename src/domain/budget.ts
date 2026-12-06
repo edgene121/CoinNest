@@ -21,6 +21,7 @@ import { baseView } from './currency/convert';
 import { MonthKey, addMonths, monthOf, monthRange } from './date';
 import { Money, isMoney } from './money';
 import { Category, Ledger } from './model';
+import { categoryParts } from './splits';
 import { groupOf, isIncomeCategory } from './transactions';
 
 export interface Envelope {
@@ -58,15 +59,16 @@ function flows(ledger: Ledger) {
   const activity = new Map<MonthKey, Map<string, Money>>();
   for (const account of ledger.accounts) add(income, monthOf(account.openedOn), account.openingBalance);
   for (const transaction of ledger.transactions) {
-    if (transaction.kind === 'transfer' || transaction.categoryId === undefined) continue;
     const month = monthOf(transaction.date);
-    if (transaction.kind === 'income' && isIncomeCategory(ledger, transaction.categoryId)) {
-      add(income, month, transaction.amount);
-      continue;
+    for (const part of categoryParts(transaction)) {
+      if (transaction.kind === 'income' && isIncomeCategory(ledger, part.categoryId)) {
+        add(income, month, part.amount);
+        continue;
+      }
+      let row = activity.get(month);
+      if (row === undefined) activity.set(month, (row = new Map()));
+      add(row, part.categoryId, transaction.kind === 'income' ? part.amount : -part.amount);
     }
-    let row = activity.get(month);
-    if (row === undefined) activity.set(month, (row = new Map()));
-    add(row, transaction.categoryId, transaction.kind === 'income' ? transaction.amount : -transaction.amount);
   }
   return { income, activity };
 }

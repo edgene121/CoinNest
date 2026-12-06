@@ -25,7 +25,7 @@ export interface Candidate {
 export function effectOn(transaction: Transaction, accountId: string): Money | null {
   if (transaction.kind === 'transfer') {
     if (transaction.accountId === accountId) return -transaction.amount;
-    if (transaction.toAccountId === accountId) return transaction.amount;
+    if (transaction.toAccountId === accountId) return transaction.toAmount ?? transaction.amount;
     return null;
   }
   if (transaction.accountId !== accountId) return null;
