@@ -5,6 +5,7 @@ import { Share } from 'react-native';
 import { Ledger, Transaction } from '../../src/domain/model';
 import { encodeLedger } from '../../src/storage/codec';
 import { SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { createLockStore } from '../../src/storage/lockStore';
 import { Root } from '../../src/ui/Root';
 import { buildReport } from '../../src/ui/screens/ExportScreen';
 import { expense, income, makeLedger, memoryStore } from '../helpers';
@@ -43,7 +44,7 @@ function history(): Ledger {
 
 it('compares months, flags a double charge and tracks a subscription', async () => {
   const memory = memoryStore({ [SAVE_KEY]: encodeLedger(history()) });
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
   const saved = (): Ledger => JSON.parse(memory.values.get(SAVE_KEY)!);
 
@@ -77,7 +78,7 @@ it('compares months, flags a double charge and tracks a subscription', async () 
 it('previews a report and hands it to the share sheet', async () => {
   const shared = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
   const memory = memoryStore({ [SAVE_KEY]: encodeLedger(history()) });
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
 
   await tab('Reports');

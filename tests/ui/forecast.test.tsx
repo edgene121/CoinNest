@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Ledger } from '../../src/domain/model';
 import { encodeLedger } from '../../src/storage/codec';
 import { SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { createLockStore } from '../../src/storage/lockStore';
 import { Root } from '../../src/ui/Root';
 import { income, makeLedger, memoryStore } from '../helpers';
 
@@ -39,7 +40,7 @@ it('warns about a low balance, plans income that fixes it and records it', async
   });
   ledger.accounts[2] = { ...ledger.accounts[2], openingBalance: 50_000 };
   const memory = memoryStore({ [SAVE_KEY]: encodeLedger(ledger) });
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
   const saved = (): Ledger => JSON.parse(memory.values.get(SAVE_KEY)!);
 

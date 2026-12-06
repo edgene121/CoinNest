@@ -3,24 +3,30 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CURRENCIES, findCurrency } from '../domain/money';
+import { LockStore } from '../storage/lockStore';
 import { LedgerRepository } from '../storage/repository';
 import { Button, Card, Heading, Screen, text } from './components';
+import { LockScreen } from './screens/LockScreen';
 import { Shell } from './Shell';
 import { CurrencyProvider, colors } from './theme';
+import { useAppLock } from './useAppLock';
 import { useLedger } from './useLedger';
 
-export function Root({ repository }: { repository: LedgerRepository }) {
+export function Root({ repository, lockStore }: { repository: LedgerRepository; lockStore: LockStore }) {
   const api = useLedger(repository);
+  const lock = useAppLock(lockStore);
   const { state } = api;
 
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="light" />
-      {state.status === 'loading' ? (
+      {lock.state.status === 'locked' ? (
+        <LockScreen lock={lock} />
+      ) : state.status === 'loading' || lock.state.status === 'loading' ? (
         <ActivityIndicator style={styles.root} color={colors.accent} size="large" accessibilityLabel="Loading your budget" />
       ) : state.status === 'ready' ? (
         <CurrencyProvider value={findCurrency(state.data.settings.currency) ?? CURRENCIES[0]}>
-          <Shell api={api} ledger={state.data} />
+          <Shell api={api} ledger={state.data} lock={lock} />
         </CurrencyProvider>
       ) : (
         <Screen>

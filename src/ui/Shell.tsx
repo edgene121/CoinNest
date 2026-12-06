@@ -30,6 +30,7 @@ import { TagsScreen } from './screens/TagsScreen';
 import { TransactionEditor } from './screens/TransactionEditor';
 import { TransactionsScreen } from './screens/TransactionsScreen';
 import { TOUCH, colors } from './theme';
+import { AppLockApi } from './useAppLock';
 import { LedgerApi } from './useLedger';
 
 const TABS = [
@@ -64,7 +65,7 @@ export type Overlay =
 
 export type Open = (overlay: Overlay) => void;
 
-export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
+export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; lock: AppLockApi }) {
   const [tab, setTab] = useState<Tab>('budget');
   const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [month, setMonth] = useState<MonthKey>(monthOf(api.today));
@@ -103,7 +104,7 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
       case 'categories':
         return <CategoriesScreen {...common} />;
       case 'settings':
-        return <SettingsScreen {...common} />;
+        return <SettingsScreen {...common} lock={lock} />;
       case 'import':
         return <ImportScreen {...common} />;
       case 'rules':

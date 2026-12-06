@@ -8,6 +8,7 @@ import { Alert, AlertButton } from 'react-native';
 import { Ledger } from '../../src/domain/model';
 import { encodeLedger } from '../../src/storage/codec';
 import { DAMAGED_KEY, SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { createLockStore } from '../../src/storage/lockStore';
 import { Root } from '../../src/ui/Root';
 import { expense, income, makeLedger, memoryStore } from '../helpers';
 
@@ -19,7 +20,7 @@ const radio = (name: string) => fireEvent.press(screen.getByRole('radio', { name
 const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
 
 async function start(memory = memoryStore({ [SAVE_KEY]: encodeLedger(makeLedger()) })) {
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
   const saved = (): Ledger => JSON.parse(memory.values.get(SAVE_KEY)!);
   return { memory, saved };

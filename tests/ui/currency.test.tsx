@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Ledger } from '../../src/domain/model';
 import { encodeLedger } from '../../src/storage/codec';
 import { SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { createLockStore } from '../../src/storage/lockStore';
 import { Root } from '../../src/ui/Root';
 import { income, makeLedger, memoryStore } from '../helpers';
 
@@ -23,7 +24,7 @@ afterEach(() => jest.useRealTimers());
 
 it('keeps a euro account, transfers into it and converts once a rate exists', async () => {
   const memory = memoryStore({ [SAVE_KEY]: encodeLedger(makeLedger({ transactions: [income('2026-03-01', 500_000)] })) });
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
   const saved = (): Ledger => JSON.parse(memory.values.get(SAVE_KEY)!);
 

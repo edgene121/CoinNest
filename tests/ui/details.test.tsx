@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Ledger, Transaction } from '../../src/domain/model';
 import { encodeLedger } from '../../src/storage/codec';
 import { SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { createLockStore } from '../../src/storage/lockStore';
 import { Root } from '../../src/ui/Root';
 import { parseBalance } from '../../src/ui/screens/ReconcileScreen';
 import { periodRange } from '../../src/ui/screens/TagsScreen';
@@ -25,7 +26,7 @@ afterEach(() => jest.useRealTimers());
 
 async function start(ledger: Ledger) {
   const memory = memoryStore({ [SAVE_KEY]: encodeLedger(ledger) });
-  await render(<Root repository={createLedgerRepository(memory.store)} />);
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
   await settle();
   return (): Ledger => JSON.parse(memory.values.get(SAVE_KEY)!);
 }

@@ -113,6 +113,18 @@ export function useLedger(repository: LedgerRepository) {
     retrySave() {
       if (latest.current !== null) persist(latest.current);
     },
+    /** Replaces the ledger with a restored backup; returns an error message or null. */
+    async restore(data: Ledger): Promise<string | null> {
+      try {
+        const restored = generateDue(data, refresh()).ledger;
+        await repository.restore(restored);
+        show({ status: 'ready', data: restored });
+        setSaveFailed(false);
+        return null;
+      } catch (cause) {
+        return `The backup could not be saved: ${cause instanceof Error ? cause.message : String(cause)}`;
+      }
+    },
     async startOver(damagedRaw: string) {
       try {
         show({ status: 'ready', data: await repository.reset(damagedRaw) });
