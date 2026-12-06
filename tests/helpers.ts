@@ -2,10 +2,16 @@ import { DayKey } from '../src/domain/date';
 import { EMPTY_LEDGER, Ledger, Transaction } from '../src/domain/model';
 import { KeyValueStore } from '../src/storage/repository';
 
-/** A ledger with a bank account, a card and a savings account, all opened on 2026-01-01. */
+/**
+ * A ledger with a bank account, a card and a savings account, all opened on
+ * 2026-01-01. Every list is a fresh copy, so tests may push into them.
+ */
 export function makeLedger(options: Partial<Ledger> = {}): Ledger {
+  const fresh = Object.fromEntries(
+    Object.entries(EMPTY_LEDGER).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]),
+  ) as unknown as Ledger;
   return {
-    ...EMPTY_LEDGER,
+    ...fresh,
     accounts: [
       { id: 'bank', name: 'Checking', kind: 'bank', openingBalance: 0, openedOn: '2026-01-01', closed: false },
       { id: 'card', name: 'Visa', kind: 'card', openingBalance: 0, openedOn: '2026-01-01', closed: false },

@@ -14,6 +14,7 @@ import {
   Category,
   CategoryRule,
   Debt,
+  ExchangeRate,
   CategoryGroup,
   Frequency,
   ImportProfile,
@@ -25,6 +26,7 @@ import {
   Transaction,
   TransactionTemplate,
 } from '../domain/model';
+import { rateError } from '../domain/currency/rates';
 import { MAX_APR_BPS } from '../domain/debts/amortization';
 import { DATE_FORMATS } from '../domain/import/formats';
 import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
@@ -38,7 +40,7 @@ type Json = Record<string, unknown>;
 /** Steps from version n (the key) to version n + 1. */
 const UPGRADES: Record<number, (save: Json) => Json> = {
   // Stage 2 added categorization rules and statement imports.
-  1: (save) => ({ ...save, version: 2, rules: [], debts: [], importProfiles: [], imports: [] }),
+  1: (save) => ({ ...save, version: 2, rules: [], debts: [], rates: [], importProfiles: [], imports: [] }),
 };
 
 export type DecodeResult = { ok: true; data: Ledger; version: number } | { ok: false; error: string };
@@ -59,18 +61,21 @@ const isPositive = (value: unknown): value is number => isMoney(value) && value 
 
 function parseAccount(value: unknown): Account | null {
   if (!isRecord(value)) return null;
-  const { id, name, kind, openingBalance, openedOn, closed } = value;
+  const { id, name, kind, openingBalance, openedOn, closed, currency } = value;
   if (
     !isId(id) ||
     !isText(name, MAX_TEXT) ||
     !ACCOUNT_KINDS.some((item) => item.kind === kind) ||
     !isMoney(openingBalance) ||
     !isSaneDay(openedOn) ||
-    typeof closed !== 'boolean'
+    typeof closed !== 'boolean' ||
+    (currency !== undefined && (typeof currency !== 'string' || findCurrency(currency) === undefined))
   ) {
     return null;
   }
-  return { id, name, kind: kind as Account['kind'], openingBalance, openedOn, closed };
+  const account: Account = { id, name, kind: kind as Account['kind'], openingBalance, openedOn, closed };
+  if (currency !== undefined) account.currency = currency;
+  return account;
 }
 
 function parseGroup(value: unknown): CategoryGroup | null {
@@ -88,7 +93,7 @@ function parseCategory(value: unknown): Category | null {
 }
 
 function parseTemplate(value: Json): TransactionTemplate | null {
-  const { kind, amount, accountId, toAccountId, categoryId, payee, note } = value;
+  const { kind, amount, accountId, toAccountId, toAmount, categoryId, payee, note } = value;
   if (
     (kind !== 'income' && kind !== 'expense' && kind !== 'transfer') ||
     !isPositive(amount) ||
@@ -100,9 +105,10 @@ function parseTemplate(value: Json): TransactionTemplate | null {
   }
   if (kind === 'transfer') {
     if (!isId(toAccountId) || categoryId !== undefined) return null;
-    return { kind, amount, accountId, toAccountId, payee, note };
+    if (toAmount === undefined) return { kind, amount, accountId, toAccountId, payee, note };
+    return isPositive(toAmount) ? { kind, amount, accountId, toAccountId, toAmount, payee, note } : null;
   }
-  if (!isId(categoryId) || toAccountId !== undefined) return null;
+  if (!isId(categoryId) || toAccountId !== undefined || toAmount !== undefined) return null;
   return { kind, amount, accountId, categoryId, payee, note };
 }
 
@@ -242,6 +248,14 @@ function parseDebt(value: unknown): Debt | null {
   return debt;
 }
 
+function parseExchangeRate(value: unknown): ExchangeRate | null {
+  if (!isRecord(value)) return null;
+  const { id, date, from, to, rate } = value;
+  if (!isId(id) || typeof from !== 'string' || typeof to !== 'string' || typeof date !== 'string' || typeof rate !== 'number') return null;
+  const parsed = { id, date, from, to, rate };
+  return rateError(parsed) === null && isSaneDay(date) ? parsed : null;
+}
+
 function parseAssignments(value: unknown): Ledger['assignments'] | null {
   if (!isRecord(value)) return null;
   const result: Ledger['assignments'] = {};
@@ -291,6 +305,12 @@ export function consistencyError(ledger: Ledger): string | null {
     (template.toAccountId !== undefined && (!accounts.has(template.toAccountId) || template.toAccountId === template.accountId)) ||
     (template.categoryId !== undefined && !categories.has(template.categoryId)) ||
     (template.kind === 'expense' && isIncomeCategory(ledger, template.categoryId!));
+  const currencyOf = (id: string) => ledger.accounts.find((account) => account.id === id)?.currency ?? ledger.settings.currency;
+  const transferMismatch = (template: TransactionTemplate) =>
+    template.kind === 'transfer' && (currencyOf(template.accountId) !== currencyOf(template.toAccountId!)) !== (template.toAmount !== undefined);
+  if ([...ledger.transactions, ...ledger.recurring.map((rule) => rule.template)].some(transferMismatch)) {
+    return 'A transfer between currencies is missing the amount received.';
+  }
   if (ledger.transactions.some(templateBroken)) return 'A transaction refers to something that is missing.';
   if (ledger.recurring.some((rule) => templateBroken(rule.template))) return 'A recurring rule refers to something that is missing.';
   if (ledger.rules.some((rule) => !categories.has(rule.categoryId) || (rule.accountId !== undefined && !accounts.has(rule.accountId)))) {
@@ -336,12 +356,13 @@ export function decodeLedger(raw: string): DecodeResult {
   const goals = parseList(current.goals, parseGoal, 'goals');
   const rules = parseList(current.rules, parseRule, 'rules');
   const debts = parseList(current.debts, parseDebt, 'debts');
+  const rates = parseList(current.rates, parseExchangeRate, 'exchange rates');
   const imports = parseList(current.imports, parseImport, 'imports');
   const importProfiles = Array.isArray(current.importProfiles) ? current.importProfiles.map(parseProfile) : null;
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, imports]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, imports]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
@@ -357,6 +378,7 @@ export function decodeLedger(raw: string): DecodeResult {
     goals,
     rules,
     debts,
+    rates,
     importProfiles,
     imports,
     assignments,

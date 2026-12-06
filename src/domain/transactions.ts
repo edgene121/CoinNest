@@ -16,7 +16,7 @@ export function accountEffects(transaction: Transaction): { accountId: string; d
     case 'transfer':
       return [
         { accountId: transaction.accountId, delta: -transaction.amount },
-        { accountId: transaction.toAccountId!, delta: transaction.amount },
+        { accountId: transaction.toAccountId!, delta: transaction.toAmount ?? transaction.amount },
       ];
   }
 }
@@ -54,7 +54,7 @@ export function isIncomeCategory(ledger: Pick<Ledger, 'groups' | 'categories'>, 
  * it can. `ignoreClosed` lets old transactions on a since-closed account be edited.
  */
 export function templateError(
-  ledger: Pick<Ledger, 'accounts' | 'groups' | 'categories'>,
+  ledger: Pick<Ledger, 'accounts' | 'groups' | 'categories' | 'settings'>,
   draft: TransactionTemplate,
   options: { ignoreClosed?: readonly string[] } = {},
 ): string | null {
@@ -72,9 +72,15 @@ export function templateError(
     if (usable(draft.toAccountId) === undefined) return 'Choose an open account to transfer to.';
     if (draft.toAccountId === draft.accountId) return 'A transfer needs two different accounts.';
     if (draft.categoryId !== undefined) return 'Transfers have no category.';
+    const currencyOf = (id: string | undefined) => ledger.accounts.find((item) => item.id === id)?.currency ?? ledger.settings.currency;
+    const crossing = currencyOf(draft.accountId) !== currencyOf(draft.toAccountId);
+    if (crossing && (draft.toAmount === undefined || !Number.isSafeInteger(draft.toAmount) || draft.toAmount <= 0 || draft.toAmount > MAX_AMOUNT)) {
+      return 'Enter the amount that arrived in the other currency.';
+    }
+    if (!crossing && draft.toAmount !== undefined) return 'Both accounts use the same currency.';
     return null;
   }
-  if (draft.toAccountId !== undefined) return 'Only transfers go to a second account.';
+  if (draft.toAccountId !== undefined || draft.toAmount !== undefined) return 'Only transfers go to a second account.';
   const category = ledger.categories.find((item) => item.id === draft.categoryId);
   if (category === undefined) return 'Choose a category.';
   if (draft.kind === 'expense' && groupOf(ledger.groups, category)?.kind !== 'expense') {
@@ -84,7 +90,7 @@ export function templateError(
 }
 
 export function transactionError(
-  ledger: Pick<Ledger, 'accounts' | 'groups' | 'categories'>,
+  ledger: Pick<Ledger, 'accounts' | 'groups' | 'categories' | 'settings'>,
   transaction: Omit<Transaction, 'id'>,
   options: { ignoreClosed?: readonly string[] } = {},
 ): string | null {

@@ -24,6 +24,8 @@ export interface Account {
   openingBalance: Money;
   openedOn: DayKey;
   closed: boolean;
+  /** The account's own currency; absent means the budget currency. */
+  currency?: string;
 }
 
 export type GroupKind = 'income' | 'expense';
@@ -53,6 +55,8 @@ export interface Transaction {
   accountId: string;
   /** Transfers only: the account receiving the money. */
   toAccountId?: string;
+  /** Transfers between accounts in different currencies: what arrived, in the receiving account's currency. */
+  toAmount?: Money;
   /**
    * Required for income and expenses, absent for transfers. Income in an expense
    * category is a refund: it goes back into that envelope instead of "to be assigned".
@@ -123,6 +127,15 @@ export interface Debt {
   loan?: { principal: Money; termMonths: number; firstPayment: MonthKey };
 }
 
+/** One unit of `from` buys rate / 10^8 units of `to` on `date` and later, until a newer rate. */
+export interface ExchangeRate {
+  id: string;
+  date: DayKey;
+  from: string;
+  to: string;
+  rate: number;
+}
+
 /** Sorts imported transactions into categories. Every condition given must hold; the first matching rule wins. */
 export interface CategoryRule {
   id: string;
@@ -169,6 +182,7 @@ export interface Ledger {
   goals: SavingsGoal[];
   rules: CategoryRule[];
   debts: Debt[];
+  rates: ExchangeRate[];
   importProfiles: ImportProfile[];
   imports: ImportRecord[];
   settings: Settings;
@@ -214,6 +228,7 @@ export const EMPTY_LEDGER: Ledger = {
   goals: [],
   rules: [],
   debts: [],
+  rates: [],
   importProfiles: [],
   imports: [],
   settings: { currency: 'USD', overspend: 'carry' },

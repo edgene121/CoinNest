@@ -14,7 +14,10 @@
  * with the reset rule it restarts at zero and next month's "to be assigned" pays.
  * Either way, once every transaction is in the past, the sum of all account
  * balances equals to be assigned + every envelope + money assigned to future months.
+ *
+ * Accounts in other currencies count at the rate on each transaction's date.
  */
+import { baseView } from './currency/convert';
 import { MonthKey, addMonths, monthOf, monthRange } from './date';
 import { Money, isMoney } from './money';
 import { Category, Ledger } from './model';
@@ -78,7 +81,8 @@ export function firstActiveMonth(ledger: Ledger, fallback: MonthKey): MonthKey {
   return months.reduce((first, month) => (month < first ? month : first), fallback);
 }
 
-export function computeBudget(ledger: Ledger, month: MonthKey): BudgetMonth {
+export function computeBudget(original: Ledger, month: MonthKey): BudgetMonth {
+  const ledger = baseView(original).ledger;
   const categories = expenseCategories(ledger);
   const { income, activity } = flows(ledger);
   const reset = ledger.settings.overspend === 'reset';

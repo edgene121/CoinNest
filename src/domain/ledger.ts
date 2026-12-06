@@ -40,6 +40,8 @@ export interface AccountDraft {
   kind: AccountKind;
   openingBalance: Money;
   openedOn: DayKey;
+  /** Absent for the budget currency. */
+  currency?: string;
 }
 
 export function accountError(ledger: Ledger, draft: AccountDraft, id?: string): string | null {
@@ -57,12 +59,24 @@ export function accountError(ledger: Ledger, draft: AccountDraft, id?: string): 
     .filter((transaction) => transaction.accountId === id || transaction.toAccountId === id)
     .reduce<DayKey | null>((first, transaction) => (first === null || transaction.date < first ? transaction.date : first), null);
   if (earliest !== null && draft.openedOn > earliest) return `The account has transactions from ${earliest}.`;
+  if (draft.currency !== undefined && findCurrency(draft.currency) === undefined) return 'Unknown currency.';
+  const current = ledger.accounts.find((account) => account.id === id);
+  const base = ledger.settings.currency;
+  if (current !== undefined && (current.currency ?? base) !== (draft.currency ?? base) && earliest !== null) {
+    return 'The currency cannot change once the account has transactions.';
+  }
   return null;
+}
+
+/** An account in the budget currency stores no currency, so it keeps following the budget's. */
+function withoutBaseCurrency(ledger: Ledger, draft: AccountDraft): AccountDraft {
+  const { currency, ...rest } = draft;
+  return currency === undefined || currency === ledger.settings.currency ? rest : { ...rest, currency };
 }
 
 export function addAccount(ledger: Ledger, draft: AccountDraft, id: string): Ledger {
   fail(accountError(ledger, draft));
-  const account: Account = { id, ...draft, name: draft.name.trim(), closed: false };
+  const account: Account = { id, ...withoutBaseCurrency(ledger, draft), name: draft.name.trim(), closed: false };
   return { ...ledger, accounts: [...ledger.accounts, account] };
 }
 
@@ -70,7 +84,8 @@ export function editAccount(ledger: Ledger, id: string, draft: AccountDraft): Le
   const current = ledger.accounts.find((account) => account.id === id);
   if (current === undefined) throw new Error(`No account ${id}`);
   fail(accountError(ledger, draft, id));
-  return { ...ledger, accounts: replaceById(ledger.accounts, { ...current, ...draft, name: draft.name.trim() }) };
+  const { currency: _old, ...rest } = current;
+  return { ...ledger, accounts: replaceById(ledger.accounts, { ...rest, ...withoutBaseCurrency(ledger, draft), name: draft.name.trim() }) };
 }
 
 /** Why an account cannot be closed: money left in it, or recurring rules still using it. */
@@ -230,12 +245,11 @@ export type TransactionDraft = Omit<Transaction, 'id' | 'recurringId' | 'importI
 
 /** Drops fields that do not apply to the draft's kind, so switching kinds in a form leaves nothing behind. */
 export function normalizeDraft<T extends Omit<TransactionDraft, 'date'>>(draft: T): T {
-  const { toAccountId, categoryId, ...rest } = draft;
+  const { toAccountId, categoryId, toAmount, ...rest } = draft;
   const payee = draft.payee.trim();
   const note = draft.note.trim();
-  return (draft.kind === 'transfer'
-    ? { ...rest, payee, note, toAccountId }
-    : { ...rest, payee, note, categoryId }) as T;
+  if (draft.kind !== 'transfer') return { ...rest, payee, note, categoryId } as T;
+  return (toAmount === undefined ? { ...rest, payee, note, toAccountId } : { ...rest, payee, note, toAccountId, toAmount }) as T;
 }
 
 export function addTransaction(ledger: Ledger, draft: TransactionDraft, id: string): Ledger {
@@ -328,6 +342,10 @@ export function hasMoney(ledger: Ledger): boolean {
 export function currencyError(ledger: Ledger, code: string): string | null {
   const next = findCurrency(code);
   if (next === undefined) return 'Unknown currency.';
+  // Amounts are relabelled, not converted, which would scramble accounts kept in other currencies.
+  if (code !== ledger.settings.currency && ledger.accounts.some((account) => account.currency !== undefined)) {
+    return 'The budget currency cannot change while some accounts use their own currency.';
+  }
   const current = findCurrency(ledger.settings.currency);
   if (current !== undefined && current.digits !== next.digits && hasMoney(ledger)) {
     return `${code} uses ${next.digits} decimals, so it can only be chosen before any amounts are entered.`;

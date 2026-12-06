@@ -2,10 +2,11 @@
  * Reports. Transfers never count as income or spending; refunds (income in a
  * spending category) reduce that category's spending rather than adding income.
  */
+import { baseView, convertedBalances } from './currency/convert';
 import { MonthKey, addMonths, lastDayOf, monthOf, monthRange } from './date';
 import { Money, allocate, sum } from './money';
 import { Ledger } from './model';
-import { balances, isIncomeCategory } from './transactions';
+import { isIncomeCategory } from './transactions';
 
 export interface CategorySpending {
   categoryId: string;
@@ -15,7 +16,8 @@ export interface CategorySpending {
   share: number;
 }
 
-export function spendingByCategory(ledger: Ledger, month: MonthKey): CategorySpending[] {
+export function spendingByCategory(original: Ledger, month: MonthKey): CategorySpending[] {
+  const ledger = baseView(original).ledger;
   const totals = new Map<string, Money>();
   for (const transaction of ledger.transactions) {
     if (transaction.kind === 'transfer' || transaction.categoryId === undefined || monthOf(transaction.date) !== month) {
@@ -41,7 +43,8 @@ export interface CashFlowMonth {
 }
 
 /** Income against spending for each month from `from` through `to`. */
-export function cashFlow(ledger: Ledger, from: MonthKey, to: MonthKey): CashFlowMonth[] {
+export function cashFlow(original: Ledger, from: MonthKey, to: MonthKey): CashFlowMonth[] {
+  const ledger = baseView(original).ledger;
   const rows = new Map(monthRange(from, to).map((month) => [month, { month, income: 0, spending: 0, net: 0 }]));
   for (const transaction of ledger.transactions) {
     const row = rows.get(monthOf(transaction.date));
@@ -87,16 +90,15 @@ export interface NetWorthPoint {
   netWorth: Money;
 }
 
-/** Balances at the end of each month from `from` through `to`. Closed accounts still count while they held money. */
+/**
+ * Balances at the end of each month from `from` through `to`, in the budget
+ * currency at each month end's rate. Closed accounts still count while they held
+ * money; balances without a rate are left out.
+ */
 export function netWorthSeries(ledger: Ledger, from: MonthKey, to: MonthKey): NetWorthPoint[] {
   return monthRange(from, to).map((month) => {
-    let assets = 0;
-    let debts = 0;
-    for (const balance of balances(ledger, lastDayOf(month)).values()) {
-      if (balance > 0) assets += balance;
-      else debts -= balance;
-    }
-    return { month, assets, debts, netWorth: assets - debts };
+    const { assets, debts, total } = convertedBalances(ledger, lastDayOf(month));
+    return { month, assets, debts, netWorth: total };
   });
 }
 
