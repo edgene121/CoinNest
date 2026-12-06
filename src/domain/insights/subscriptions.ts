@@ -127,8 +127,18 @@ export function detectSubscriptions(ledger: Ledger, today: DayKey): Subscription
     };
     if (latest.categoryId !== undefined) subscription.categoryId = latest.categoryId;
     if (before !== undefined && before.amount !== latest.amount) subscription.previousAmount = before.amount;
-    const ruleId = [...payments].reverse().find((item) => item.recurringId !== undefined)?.recurringId;
-    if (ruleId !== undefined && ledger.recurring.some((item) => item.id === ruleId)) subscription.ruleId = ruleId;
+    // Tracked when a rule created these payments, or when a rule for the same payee and account will create the next ones.
+    const createdBy = [...payments].reverse().find((item) => item.recurringId !== undefined)?.recurringId;
+    const tracking =
+      ledger.recurring.find((item) => item.id === createdBy) ??
+      ledger.recurring.find(
+        (item) =>
+          item.template.kind === 'expense' &&
+          item.template.accountId === latest.accountId &&
+          normalizePayee(item.template.payee) === normalizePayee(latest.payee) &&
+          (item.end === undefined || item.end >= today),
+      );
+    if (tracking !== undefined) subscription.ruleId = tracking.id;
     found.push(subscription);
   }
   return found.sort((a, b) => Number(b.active) - Number(a.active) || (b.yearly ?? 0) - (a.yearly ?? 0) || a.key.localeCompare(b.key));

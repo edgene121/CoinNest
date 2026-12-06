@@ -53,6 +53,8 @@ export function unusualCategories(original: Ledger, month: MonthKey, lookback = 
     const typical = median(history);
     if (spent - typical < minimum) continue;
     const isNew = history.every((amount) => amount === 0);
+    // An envelope that was empty in most months has no usual amount to stand out from.
+    if (!isNew && typical === 0) continue;
     if (isNew || robustScore(spent, history) >= UNUSUAL_SCORE) {
       anomalies.push({ categoryId, month, spent, typical: Math.round(typical), history, isNew });
     }

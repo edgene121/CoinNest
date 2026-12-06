@@ -159,6 +159,9 @@ describe('subscriptions', () => {
       start: '2026-04-15',
     });
     const tracked = addRecurring(ledger, draft, 'r-netflix');
+    expect(detectSubscriptions(tracked, TODAY).find((item) => item.payee.startsWith('NETFLIX'))!.ruleId).toBe('r-netflix');
+    const ended = { ...tracked, recurring: [{ ...tracked.recurring[0], end: '2026-03-01' }] };
+    expect(detectSubscriptions(ended, TODAY).find((item) => item.payee.startsWith('NETFLIX'))).not.toHaveProperty('ruleId');
     tracked.transactions = tracked.transactions.map((item) => (item.id === netflixFound.transactionIds[5] ? { ...item, recurringId: 'r-netflix' } : item));
     expect(detectSubscriptions(tracked, TODAY).find((item) => item.payee.startsWith('NETFLIX'))!.ruleId).toBe('r-netflix');
   });
