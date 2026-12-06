@@ -11,9 +11,11 @@ import { AccountsScreen } from './screens/AccountsScreen';
 import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { GoalEditor } from './screens/GoalEditor';
+import { ImportScreen } from './screens/ImportScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
 import { ReportsScreen } from './screens/ReportsScreen';
+import { RulesScreen } from './screens/RulesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TransactionEditor } from './screens/TransactionEditor';
 import { TransactionsScreen } from './screens/TransactionsScreen';
@@ -36,6 +38,8 @@ export type Overlay =
   | { name: 'goal'; id?: string }
   | { name: 'recurring'; id?: string }
   | { name: 'categories' }
+  | { name: 'import' }
+  | { name: 'rules' }
   | { name: 'settings' };
 
 export type Open = (overlay: Overlay) => void;
@@ -80,6 +84,10 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
         return <CategoriesScreen {...common} />;
       case 'settings':
         return <SettingsScreen {...common} />;
+      case 'import':
+        return <ImportScreen {...common} />;
+      case 'rules':
+        return <RulesScreen {...common} />;
     }
   }
 
