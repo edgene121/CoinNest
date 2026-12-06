@@ -5,7 +5,8 @@ import { formatShare } from '../../domain/money';
 import { Ledger } from '../../domain/model';
 import { cashFlow, netWorthSeries, spendingByCategory, summarizeCashFlow, trailingMonths } from '../../domain/reports';
 import { TransactionFilter } from '../../domain/transactions';
-import { Bar, Card, Heading, MonthSwitcher, Row, Screen, text } from '../components';
+import { Bar, Button, Card, Heading, MonthSwitcher, Row, Screen, text } from '../components';
+import type { Open } from '../Shell';
 import { colors, useMoney } from '../theme';
 
 interface Props {
@@ -13,9 +14,10 @@ interface Props {
   month: MonthKey;
   onMonth: (month: MonthKey) => void;
   showActivity: (filter: TransactionFilter) => void;
+  open: Open;
 }
 
-export function ReportsScreen({ ledger, month, onMonth, showActivity }: Props) {
+export function ReportsScreen({ ledger, month, onMonth, showActivity, open }: Props) {
   const { format } = useMoney();
   const spending = spendingByCategory(ledger, month);
   const half = trailingMonths(month, 6);
@@ -30,6 +32,11 @@ export function ReportsScreen({ ledger, month, onMonth, showActivity }: Props) {
   return (
     <Screen>
       <MonthSwitcher month={month} onChange={onMonth} />
+      <View style={text.wrap}>
+        <Button label="Insights" quiet onPress={() => open({ name: 'insights' })} />
+        <Button label="Tags" quiet onPress={() => open({ name: 'tags' })} />
+        <Button label="Export CSV" quiet onPress={() => open({ name: 'export' })} />
+      </View>
       <Card>
         <Heading>Spending by category</Heading>
         {spending.length === 0 && <Text style={text.muted}>No spending this month.</Text>}

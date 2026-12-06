@@ -12,9 +12,11 @@ import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { DebtEditor } from './screens/DebtEditor';
 import { DebtsScreen } from './screens/DebtsScreen';
+import { ExportScreen } from './screens/ExportScreen';
 import { ForecastScreen } from './screens/ForecastScreen';
 import { GoalEditor } from './screens/GoalEditor';
 import { ImportScreen } from './screens/ImportScreen';
+import { InsightsScreen } from './screens/InsightsScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { PlannedEditor } from './screens/PlannedEditor';
@@ -55,6 +57,8 @@ export type Overlay =
   | { name: 'reconcile'; accountId?: string }
   | { name: 'tags' }
   | { name: 'forecast' }
+  | { name: 'insights' }
+  | { name: 'export' }
   | { name: 'planned'; id?: string }
   | { name: 'settings' };
 
@@ -110,6 +114,21 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
         return <DebtsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
       case 'debt':
         return <DebtEditor {...common} id={current.id} />;
+      case 'insights':
+        return (
+          <InsightsScreen
+            {...common}
+            month={month}
+            onMonth={setMonth}
+            open={open}
+            showActivity={(next) => {
+              setOverlays([]);
+              showActivity(next);
+            }}
+          />
+        );
+      case 'export':
+        return <ExportScreen {...common} month={month} onMonth={setMonth} />;
       case 'forecast':
         return <ForecastScreen {...common} open={open} />;
       case 'planned':
@@ -140,7 +159,7 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
       case 'accounts':
         return <AccountsScreen ledger={ledger} today={api.today} open={open} showActivity={showActivity} />;
       case 'reports':
-        return <ReportsScreen ledger={ledger} month={month} onMonth={setMonth} showActivity={showActivity} />;
+        return <ReportsScreen ledger={ledger} month={month} onMonth={setMonth} showActivity={showActivity} open={open} />;
       case 'plan':
         return <PlanScreen ledger={ledger} today={api.today} open={open} />;
     }
