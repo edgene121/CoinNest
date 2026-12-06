@@ -45,7 +45,7 @@ export function attachmentError(attachment: Omit<Attachment, 'id'>): string | nu
   if (attachment.size !== undefined && (!Number.isSafeInteger(attachment.size) || attachment.size < 0 || attachment.size > MAX_ATTACHMENT_SIZE)) {
     return 'That file is too large to be a receipt.';
   }
-  if (attachment.uri !== undefined && (attachment.uri.length > 2000 || !/^[a-z][a-z0-9+.-]*:/i.test(attachment.uri))) {
+  if (attachment.uri !== undefined && (attachment.uri.length > 2000 || !/^[a-z][a-z0-9+.-]+:/i.test(attachment.uri))) {
     return 'The location must be a link such as file:// or https://.';
   }
   if (!isDayKey(attachment.addedOn)) return 'The date is not valid.';
