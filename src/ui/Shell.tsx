@@ -16,6 +16,7 @@ import { GoalEditor } from './screens/GoalEditor';
 import { ImportScreen } from './screens/ImportScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
+import { RatesScreen } from './screens/RatesScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
 import { ReportsScreen } from './screens/ReportsScreen';
 import { RulesScreen } from './screens/RulesScreen';
@@ -43,6 +44,7 @@ export type Overlay =
   | { name: 'categories' }
   | { name: 'import' }
   | { name: 'debts' }
+  | { name: 'rates' }
   | { name: 'debt'; id?: string }
   | { name: 'loan'; id: string }
   | { name: 'rules' }
@@ -94,6 +96,8 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
         return <ImportScreen {...common} />;
       case 'rules':
         return <RulesScreen {...common} />;
+      case 'rates':
+        return <RatesScreen {...common} />;
       case 'debts':
         return <DebtsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
       case 'debt':
@@ -110,7 +114,7 @@ export function Shell({ api, ledger }: { api: LedgerApi; ledger: Ledger }) {
       case 'activity':
         return <TransactionsScreen ledger={ledger} filter={filter} onFilter={setFilter} open={open} />;
       case 'accounts':
-        return <AccountsScreen ledger={ledger} open={open} showActivity={showActivity} />;
+        return <AccountsScreen ledger={ledger} today={api.today} open={open} showActivity={showActivity} />;
       case 'reports':
         return <ReportsScreen ledger={ledger} month={month} onMonth={setMonth} showActivity={showActivity} />;
       case 'plan':

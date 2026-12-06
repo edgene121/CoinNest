@@ -17,14 +17,14 @@ interface Props {
 }
 
 export function TransactionEditor({ api, ledger, id, preset, onDone }: Props) {
-  const { currency } = useMoney();
+  const { currencyOf } = useMoney();
   const existing = ledger.transactions.find((transaction) => transaction.id === id);
-  const [state, setState] = useState<TemplateState>(() => initialTemplate(ledger, currency, existing, preset));
+  const [state, setState] = useState<TemplateState>(() => initialTemplate(ledger, currencyOf, existing, preset));
   const [date, setDate] = useState(existing?.date ?? api.today);
   const [error, setError] = useState<string | null>(null);
 
   function save() {
-    const read = readTemplate(state, currency);
+    const read = readTemplate(state, ledger, currencyOf);
     if (!read.ok) return setError(read.error);
     const draft = { ...read.template, date: date.trim() };
     const failure = api.change((data) =>

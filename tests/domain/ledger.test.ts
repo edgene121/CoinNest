@@ -61,6 +61,8 @@ describe('accounts', () => {
     expect(accountError(ledger, { ...ok, name: ' checking ' })).toBe('Another account already has that name.');
     expect(accountError(ledger, { ...ok, openedOn: '2026-02-30' })).not.toBeNull();
     expect(accountError(ledger, { ...ok, openingBalance: 0.5 })).not.toBeNull();
+    // Other accounts' transactions do not limit when a new account opens.
+    expect(accountError(ledger, { ...ok, openedOn: '2026-06-01' })).toBeNull();
     // An account cannot open after its own first transaction.
     expect(accountError(ledger, { ...ok, name: 'Checking', openedOn: '2026-02-01' }, 'bank')).toBe(
       'The account has transactions from 2026-01-05.',

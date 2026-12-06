@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { Currency, amountToInput, parseAmount } from '../../domain/money';
 import { Ledger, TransactionKind, TransactionTemplate } from '../../domain/model';
+import { accountCurrency } from '../../domain/currency/convert';
 import { groupOf, payeeSuggestions } from '../../domain/transactions';
 import { Chip, Choice, Field, text } from '../components';
 import { useMoney } from '../theme';
@@ -19,19 +20,31 @@ export interface TemplateState {
   amount: string;
   accountId?: string;
   toAccountId?: string;
+  /** What arrived, for transfers between accounts in different currencies. */
+  toAmount: string;
   categoryId?: string;
   payee: string;
   note: string;
 }
 
+/** The currency of an account, by id, as the form needs it. */
+export function currencyFor(ledger: Ledger, currencyOf: (code: string | undefined) => Currency, accountId: string | undefined): Currency {
+  return currencyOf(accountCurrency(ledger, ledger.accounts.find((account) => account.id === accountId)));
+}
+
 export function initialTemplate(
   ledger: Ledger,
-  currency: Currency,
+  currencyOf: (code: string | undefined) => Currency,
   from?: TransactionTemplate,
   preset: { accountId?: string; categoryId?: string } = {},
 ): TemplateState {
   if (from !== undefined) {
-    return { ...from, amount: amountToInput(from.amount, currency) };
+    const { toAmount, ...rest } = from;
+    return {
+      ...rest,
+      amount: amountToInput(from.amount, currencyFor(ledger, currencyOf, from.accountId)),
+      toAmount: toAmount === undefined ? '' : amountToInput(toAmount, currencyFor(ledger, currencyOf, from.toAccountId)),
+    };
   }
   const open = ledger.accounts.filter((account) => !account.closed);
   const presetCategory = ledger.categories.find((category) => category.id === preset.categoryId);
@@ -39,6 +52,7 @@ export function initialTemplate(
   return {
     kind: incomeCategory ? 'income' : 'expense',
     amount: '',
+    toAmount: '',
     accountId: open.find((account) => account.id === preset.accountId)?.id ?? open[0]?.id,
     categoryId: presetCategory?.id,
     payee: '',
@@ -49,14 +63,22 @@ export function initialTemplate(
 /** Turns the form into a template, or explains what is wrong with the amount. */
 export function readTemplate(
   state: TemplateState,
-  currency: Currency,
+  ledger: Ledger,
+  currencyOf: (code: string | undefined) => Currency,
 ): { ok: true; template: TransactionTemplate } | { ok: false; error: string } {
-  const amount = parseAmount(state.amount, currency);
-  if (!amount.ok) return amount;
   if (state.accountId === undefined) return { ok: false, error: 'Add an account first.' };
+  const amount = parseAmount(state.amount, currencyFor(ledger, currencyOf, state.accountId));
+  if (!amount.ok) return amount;
+  let toAmount: number | undefined;
+  if (crossesCurrencies(ledger, state)) {
+    const received = parseAmount(state.toAmount, currencyFor(ledger, currencyOf, state.toAccountId));
+    if (!received.ok) return { ok: false, error: `Amount received: ${received.error}` };
+    toAmount = received.amount;
+  }
   return {
     ok: true,
     template: {
+      toAmount,
       kind: state.kind,
       amount: amount.amount,
       accountId: state.accountId,
@@ -68,6 +90,13 @@ export function readTemplate(
   };
 }
 
+/** Whether the form is a transfer between accounts in different currencies. */
+function crossesCurrencies(ledger: Ledger, state: TemplateState): boolean {
+  if (state.kind !== 'transfer' || state.toAccountId === undefined) return false;
+  const currency = (id: string | undefined) => accountCurrency(ledger, ledger.accounts.find((account) => account.id === id));
+  return currency(state.accountId) !== currency(state.toAccountId);
+}
+
 export function TemplateFields(props: {
   ledger: Ledger;
   state: TemplateState;
@@ -76,7 +105,9 @@ export function TemplateFields(props: {
   keepAccounts?: readonly string[];
 }) {
   const { ledger, state, onChange } = props;
-  const { currency } = useMoney();
+  const { currencyOf } = useMoney();
+  const currency = currencyFor(ledger, currencyOf, state.accountId);
+  const received = currencyFor(ledger, currencyOf, state.toAccountId);
   const [typingPayee, setTypingPayee] = useState(false);
   const set = (change: Partial<TemplateState>) => onChange({ ...state, ...change });
 
@@ -116,6 +147,14 @@ export function TemplateFields(props: {
         />
       ) : (
         <Choice label="Category" options={categories} value={state.categoryId} onChange={(categoryId) => set({ categoryId })} />
+      )}
+      {crossesCurrencies(ledger, state) && (
+        <Field
+          label={`Amount received (${received.code})`}
+          value={state.toAmount}
+          onChangeText={(toAmount) => set({ toAmount })}
+          keyboardType="decimal-pad"
+        />
       )}
       <Field
         label="Payee"

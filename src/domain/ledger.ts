@@ -55,8 +55,9 @@ export function accountError(ledger: Ledger, draft: AccountDraft, id?: string): 
     return 'That opening balance is too large.';
   }
   if (!isDayKey(draft.openedOn)) return 'Enter the opening date as YYYY-MM-DD.';
+  // A new account (no id yet) has no transactions of its own.
   const earliest = ledger.transactions
-    .filter((transaction) => transaction.accountId === id || transaction.toAccountId === id)
+    .filter((transaction) => id !== undefined && (transaction.accountId === id || transaction.toAccountId === id))
     .reduce<DayKey | null>((first, transaction) => (first === null || transaction.date < first ? transaction.date : first), null);
   if (earliest !== null && draft.openedOn > earliest) return `The account has transactions from ${earliest}.`;
   if (draft.currency !== undefined && findCurrency(draft.currency) === undefined) return 'Unknown currency.';

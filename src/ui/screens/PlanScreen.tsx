@@ -8,7 +8,7 @@ import { describeFrequency, describeNext, upcoming } from '../../domain/recurrin
 import { Bar, Button, Card, Heading, Row, Screen, text } from '../components';
 import type { Open } from '../Shell';
 import { colors, useMoney } from '../theme';
-import { describeTransaction, signedAmount } from './TransactionsScreen';
+import { currencyCode, describeTransaction, signedAmount } from './TransactionsScreen';
 
 export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: DayKey; open: Open }) {
   const { format } = useMoney();
@@ -54,6 +54,7 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
               title={title}
               detail={`${describeFrequency(rule.frequency)} · ${describeNext(rule)}`}
               amount={signedAmount({ ...rule.template, id: rule.id, date: rule.start })}
+              currency={currencyCode(ledger, rule.template.accountId)}
               signed={rule.template.kind !== 'transfer'}
               accessibilityLabel={`Edit recurring ${title}`}
               onPress={() => open({ name: 'recurring', id: rule.id })}
@@ -66,7 +67,7 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
           <Text style={text.muted}>Next 30 days</Text>
           {soon.map(({ rule, date }) => {
             const { title } = describeTransaction(ledger, { ...rule.template, id: rule.id, date });
-            return <Row key={`${rule.id}${date}`} title={title} detail={formatDay(date)} amount={signedAmount({ ...rule.template, id: rule.id, date })} />;
+            return <Row key={`${rule.id}${date}`} title={title} detail={formatDay(date)} amount={signedAmount({ ...rule.template, id: rule.id, date })} currency={currencyCode(ledger, rule.template.accountId)} />;
           })}
         </Card>
       )}

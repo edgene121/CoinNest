@@ -1,21 +1,25 @@
 import { Text, View } from 'react-native';
 
+import { convertedBalances } from '../../domain/currency/convert';
 import { ACCOUNT_KINDS, Ledger } from '../../domain/model';
-import { TransactionFilter, balances } from '../../domain/transactions';
+import { TransactionFilter } from '../../domain/transactions';
 import { Amount, Button, Card, Heading, Row, Screen, text } from '../components';
 import type { Open } from '../Shell';
 import { useMoney } from '../theme';
+import { missingRates } from './RatesScreen';
 
 interface Props {
   ledger: Ledger;
+  today: string;
   open: Open;
   showActivity: (filter: TransactionFilter) => void;
 }
 
-export function AccountsScreen({ ledger, open, showActivity }: Props) {
-  const { format } = useMoney();
-  const current = balances(ledger);
-  const netWorth = [...current.values()].reduce((total, balance) => total + balance, 0);
+export function AccountsScreen({ ledger, today, open, showActivity }: Props) {
+  const { format, formatIn } = useMoney();
+  const worth = convertedBalances(ledger, today);
+  const missing = missingRates(ledger, today);
+  const foreign = ledger.accounts.some((account) => account.currency !== undefined);
   const openAccounts = ledger.accounts.filter((account) => !account.closed);
   const closed = ledger.accounts.filter((account) => account.closed);
 
@@ -25,14 +29,22 @@ export function AccountsScreen({ ledger, open, showActivity }: Props) {
         <Heading>Accounts</Heading>
         <Button label="Add account" onPress={() => open({ name: 'account' })} />
       </View>
-      <Button label="Debts and payoff plan" quiet onPress={() => open({ name: 'debts' })} />
+      <View style={text.wrap}>
+        <Button label="Debts and payoff plan" quiet onPress={() => open({ name: 'debts' })} />
+        {foreign && <Button label="Exchange rates" quiet onPress={() => open({ name: 'rates' })} />}
+      </View>
       <Card>
         <Text style={text.muted}>Net worth</Text>
-        <Amount value={netWorth} colored />
+        <Amount value={worth.total} colored />
+        {missing.length > 0 && (
+          <Text style={text.error}>
+            Leaves out balances in {missing.map((item) => item.currency).join(', ')}: no exchange rate yet.
+          </Text>
+        )}
       </Card>
       {ledger.accounts.length === 0 && (
         <Card>
-          <Text style={text.body}>Add the accounts your money is in: cash, a bank account, a card or savings.</Text>
+          <Text style={text.body}>Add the accounts your money is in: cash, a bank account, a card, savings or a loan.</Text>
         </Card>
       )}
       {ACCOUNT_KINDS.map(({ kind, label }) => {
@@ -41,20 +53,28 @@ export function AccountsScreen({ ledger, open, showActivity }: Props) {
         return (
           <Card key={kind}>
             <Text style={text.muted}>{label}</Text>
-            {accounts.map((account) => (
-              <View key={account.id} style={text.spread}>
-                <View style={text.fill}>
-                  <Row
-                    title={account.name}
-                    amount={current.get(account.id) ?? 0}
-                    colored
-                    accessibilityLabel={`${account.name}, ${format(current.get(account.id) ?? 0)}. Show transactions`}
-                    onPress={() => showActivity({ accountId: account.id })}
-                  />
+            {accounts.map((account) => {
+              const balance = worth.accounts.get(account.id)!;
+              const native = formatIn(balance.native, balance.currency);
+              const converted =
+                account.currency === undefined ? undefined : balance.converted === null ? 'no rate' : `≈ ${format(balance.converted)}`;
+              return (
+                <View key={account.id} style={text.spread}>
+                  <View style={text.fill}>
+                    <Row
+                      title={account.name}
+                      detail={converted}
+                      amount={balance.native}
+                      currency={balance.currency}
+                      colored
+                      accessibilityLabel={`${account.name}, ${native}. Show transactions`}
+                      onPress={() => showActivity({ accountId: account.id })}
+                    />
+                  </View>
+                  <Button label="Edit" quiet accessibilityLabel={`Edit ${account.name}`} onPress={() => open({ name: 'account', id: account.id })} />
                 </View>
-                <Button label="Edit" quiet accessibilityLabel={`Edit ${account.name}`} onPress={() => open({ name: 'account', id: account.id })} />
-              </View>
-            ))}
+              );
+            })}
           </Card>
         );
       })}

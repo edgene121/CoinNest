@@ -29,10 +29,10 @@ interface Props {
 const whole = (value: string) => (/^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN);
 
 export function RecurringEditor({ api, ledger, id, onDone }: Props) {
-  const { currency } = useMoney();
+  const { currencyOf } = useMoney();
   const existing = ledger.recurring.find((rule) => rule.id === id);
   const frequency = existing?.frequency;
-  const [state, setState] = useState<TemplateState>(() => initialTemplate(ledger, currency, existing?.template));
+  const [state, setState] = useState<TemplateState>(() => initialTemplate(ledger, currencyOf, existing?.template));
   const [kind, setKind] = useState<Kind>(frequency?.kind ?? 'monthly');
   const [every, setEvery] = useState(String(frequency !== undefined && frequency.kind !== 'yearly' ? frequency.every : 1));
   const [day, setDay] = useState(String(frequency !== undefined && frequency.kind !== 'weekly' ? frequency.day : dayParts(api.today).day));
@@ -49,7 +49,7 @@ export function RecurringEditor({ api, ledger, id, onDone }: Props) {
         : { kind, month: whole(month), day: whole(day) };
 
   function save() {
-    const read = readTemplate(state, currency);
+    const read = readTemplate(state, ledger, currencyOf);
     if (!read.ok) return setError(read.error);
     const draft = { template: read.template, frequency: built, start: start.trim(), end: end.trim() === '' ? undefined : end.trim() };
     const failure = api.change((data) =>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { accountCurrency } from '../../domain/currency/convert';
 import { formatDay } from '../../domain/date';
 import { Ledger, Transaction } from '../../domain/model';
 import { TransactionFilter, filterTransactions } from '../../domain/transactions';
@@ -30,6 +31,11 @@ export function describeTransaction(ledger: Ledger, transaction: Transaction): {
   return { title, detail: extras.join(' · ') };
 }
 
+/** The currency code an account keeps its money in. */
+export function currencyCode(ledger: Ledger, accountId: string): string {
+  return accountCurrency(ledger, ledger.accounts.find((account) => account.id === accountId));
+}
+
 /** Income shows as positive, spending as negative; transfers are neither. */
 export function signedAmount(transaction: Transaction): number {
   return transaction.kind === 'expense' ? -transaction.amount : transaction.amount;
@@ -43,7 +49,7 @@ interface Props {
 }
 
 export function TransactionsScreen({ ledger, filter, onFilter, open }: Props) {
-  const { format } = useMoney();
+  const { formatIn } = useMoney();
   const [shown, setShown] = useState(PAGE);
   const matches = filterTransactions(ledger, filter);
   const narrowed = [
@@ -94,8 +100,9 @@ export function TransactionsScreen({ ledger, filter, onFilter, open }: Props) {
                 title={title}
                 detail={detail}
                 amount={signedAmount(transaction)}
+                currency={currencyCode(ledger, transaction.accountId)}
                 signed={transaction.kind !== 'transfer'}
-                accessibilityLabel={`${title}, ${format(signedAmount(transaction), true)}. Edit`}
+                accessibilityLabel={`${title}, ${formatIn(signedAmount(transaction), currencyCode(ledger, transaction.accountId), true)}. Edit`}
                 onPress={() => open({ name: 'transaction', id: transaction.id })}
               />
             );

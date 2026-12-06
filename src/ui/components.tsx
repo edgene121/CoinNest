@@ -104,9 +104,11 @@ export function Field({ label, ...input }: TextInputProps & { label: string }) {
   );
 }
 
-export function Amount({ value, signed, colored }: { value: Money; signed?: boolean; colored?: boolean }) {
-  const { format } = useMoney();
-  return <Text style={[text.amount, colored && { color: amountColor(value) }]}>{format(value, signed)}</Text>;
+export function Amount(props: { value: Money; signed?: boolean; colored?: boolean; currency?: string }) {
+  const { formatIn } = useMoney();
+  return (
+    <Text style={[text.amount, props.colored && { color: amountColor(props.value) }]}>{formatIn(props.value, props.currency, props.signed)}</Text>
+  );
 }
 
 /** A tappable line with a title, a detail and an amount on the right. */
@@ -114,6 +116,8 @@ export function Row(props: {
   title: string;
   detail?: string;
   amount?: Money;
+  /** Currency code of the amount; the budget currency when absent. */
+  currency?: string;
   signed?: boolean;
   colored?: boolean;
   onPress?: () => void;
@@ -125,7 +129,7 @@ export function Row(props: {
         <Text style={text.body}>{props.title}</Text>
         {props.detail !== undefined && props.detail !== '' && <Text style={text.muted}>{props.detail}</Text>}
       </View>
-      {props.amount !== undefined && <Amount value={props.amount} signed={props.signed} colored={props.colored} />}
+      {props.amount !== undefined && <Amount value={props.amount} currency={props.currency} signed={props.signed} colored={props.colored} />}
     </View>
   );
   if (props.onPress === undefined) return <View style={styles.row}>{body}</View>;

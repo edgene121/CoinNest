@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { computeBudget, coverOverspending, repeatLastMonth, setAssignment } from '../../domain/budget';
+import { baseView } from '../../domain/currency/convert';
 import { MonthKey, firstDayOf, lastDayOf } from '../../domain/date';
 import { goalShortfalls } from '../../domain/goals';
 import { amountToInput, parseAmount } from '../../domain/money';
@@ -29,6 +30,7 @@ export function BudgetScreen({ api, ledger, month, onMonth, open, showActivity }
   const [error, setError] = useState<string | null>(null);
   const shortfalls = goalShortfalls(ledger, budget);
   const overspent = budget.envelopes.some((envelope) => envelope.available < 0);
+  const unconverted = baseView(ledger).missing;
 
   function startEditing(categoryId: string, assigned: number) {
     setEditing(categoryId);
@@ -65,6 +67,15 @@ export function BudgetScreen({ api, ledger, month, onMonth, open, showActivity }
           {budget.assignedLater !== 0 ? ` · assigned to later months ${format(budget.assignedLater)}` : ''}
           {budget.overspentLastMonth !== 0 ? ` · overspent last month ${format(budget.overspentLastMonth)}` : ''}
         </Text>
+        {unconverted.length > 0 && (
+          <View style={text.spread}>
+            <Text style={[text.error, text.fill]}>
+              {unconverted.reduce((total, item) => total + item.count, 0)} amounts in {unconverted.map((item) => item.currency).join(', ')} are left
+              out until there is an exchange rate.
+            </Text>
+            <Button label="Add rate" quiet onPress={() => open({ name: 'rates' })} />
+          </View>
+        )}
         {budget.toBeAssigned < 0 && (
           <Text style={text.error}>More is assigned than you have. Take money back from an envelope.</Text>
         )}
