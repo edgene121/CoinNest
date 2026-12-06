@@ -100,7 +100,14 @@ export function deleteAccountError(ledger: Ledger, id: string): string | null {
 
 export function deleteAccount(ledger: Ledger, id: string): Ledger {
   fail(deleteAccountError(ledger, id));
-  return { ...ledger, accounts: ledger.accounts.filter((account) => account.id !== id) };
+  return {
+    ...ledger,
+    accounts: ledger.accounts.filter((account) => account.id !== id),
+    // Rules limited to the account and layouts remembered for it go with it.
+    rules: ledger.rules.filter((rule) => rule.accountId !== id),
+    importProfiles: ledger.importProfiles.filter((profile) => profile.accountId !== id),
+    imports: ledger.imports.filter((record) => record.accountId !== id),
+  };
 }
 
 // ---------------------------------------------------------------- categories
@@ -172,12 +179,14 @@ export function categoryInUse(ledger: Ledger, id: string): boolean {
     ledger.transactions.some((transaction) => transaction.categoryId === id) ||
     Object.values(ledger.assignments).some((row) => row[id] !== undefined) ||
     ledger.recurring.some((rule) => rule.template.categoryId === id) ||
-    ledger.goals.some((goal) => goal.categoryId === id)
+    ledger.goals.some((goal) => goal.categoryId === id) ||
+    ledger.rules.some((rule) => rule.categoryId === id)
   );
 }
 
 /**
- * Deletes a category. Its transactions, assignments, recurring rules and goals
+ * Deletes a category. Its transactions, assignments, recurring rules, goals and
+ * categorization rules
  * move to `mergeInto`, which must be on the same side (income or spending).
  */
 export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): Ledger {
@@ -210,12 +219,13 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
       rule.template.categoryId === id ? { ...rule, template: { ...rule.template, categoryId: target.id } } : rule,
     ),
     goals: ledger.goals.map((goal) => (goal.categoryId === id ? { ...goal, categoryId: target.id } : goal)),
+    rules: ledger.rules.map((rule) => (rule.categoryId === id ? { ...rule, categoryId: target.id } : rule)),
   };
 }
 
 // ---------------------------------------------------------------- transactions
 
-export type TransactionDraft = Omit<Transaction, 'id' | 'recurringId'>;
+export type TransactionDraft = Omit<Transaction, 'id' | 'recurringId' | 'importId'>;
 
 /** Drops fields that do not apply to the draft's kind, so switching kinds in a form leaves nothing behind. */
 export function normalizeDraft<T extends Omit<TransactionDraft, 'date'>>(draft: T): T {
@@ -238,6 +248,7 @@ export function editTransaction(ledger: Ledger, id: string, draft: TransactionDr
   if (current === undefined) throw new Error(`No transaction ${id}`);
   const next: Transaction = { id, ...normalizeDraft(draft) };
   if (current.recurringId !== undefined) next.recurringId = current.recurringId;
+  if (current.importId !== undefined) next.importId = current.importId;
   // A closed account may still appear on the transactions it already had.
   const ignoreClosed = [current.accountId, current.toAccountId].filter((value): value is string => value !== undefined);
   fail(transactionError(ledger, next, { ignoreClosed }));

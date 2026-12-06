@@ -12,8 +12,11 @@ import {
   ACCOUNT_KINDS,
   Account,
   Category,
+  CategoryRule,
   CategoryGroup,
   Frequency,
+  ImportProfile,
+  ImportRecord,
   Ledger,
   RecurringRule,
   SavingsGoal,
@@ -21,15 +24,20 @@ import {
   Transaction,
   TransactionTemplate,
 } from '../domain/model';
+import { DATE_FORMATS } from '../domain/import/formats';
+import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
 import { frequencyError } from '../domain/recurring';
 import { MAX_NOTE, MAX_TEXT, isIncomeCategory } from '../domain/transactions';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 type Json = Record<string, unknown>;
 
-/** Steps from version n (the key) to version n + 1. Empty until the format first changes. */
-const UPGRADES: Record<number, (save: Json) => Json> = {};
+/** Steps from version n (the key) to version n + 1. */
+const UPGRADES: Record<number, (save: Json) => Json> = {
+  // Stage 2 added categorization rules and statement imports.
+  1: (save) => ({ ...save, version: 2, rules: [], importProfiles: [], imports: [] }),
+};
 
 export type DecodeResult = { ok: true; data: Ledger; version: number } | { ok: false; error: string };
 
@@ -99,10 +107,12 @@ function parseTemplate(value: Json): TransactionTemplate | null {
 function parseTransaction(value: unknown): Transaction | null {
   if (!isRecord(value)) return null;
   const template = parseTemplate(value);
-  const { id, date, recurringId } = value;
-  if (template === null || !isId(id) || !isSaneDay(date) || (recurringId !== undefined && !isId(recurringId))) return null;
+  const { id, date, recurringId, importId } = value;
+  if (template === null || !isId(id) || !isSaneDay(date)) return null;
+  if ((recurringId !== undefined && !isId(recurringId)) || (importId !== undefined && !isId(importId))) return null;
   const transaction: Transaction = { id, date, ...template };
   if (recurringId !== undefined) transaction.recurringId = recurringId;
+  if (importId !== undefined) transaction.importId = importId;
   return transaction;
 }
 
@@ -117,7 +127,7 @@ function parseFrequency(value: unknown): Frequency | null {
   return frequencyError(frequency) === null ? frequency : null;
 }
 
-function parseRule(value: unknown): RecurringRule | null {
+function parseRecurring(value: unknown): RecurringRule | null {
   if (!isRecord(value) || !isRecord(value.template)) return null;
   const { id, start, end, lastGenerated } = value;
   const template = parseTemplate(value.template);
@@ -146,6 +156,67 @@ function parseGoal(value: unknown): SavingsGoal | null {
   const goal: SavingsGoal = { id, name, target, categoryId };
   if (targetMonth !== undefined) goal.targetMonth = targetMonth;
   return goal;
+}
+
+const isColumn = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= -1 && value < 1000;
+
+function parseAmountColumns(value: unknown): AmountColumns | null {
+  if (!isRecord(value)) return null;
+  const { mode, column, invert, debit, credit, direction } = value;
+  if (mode === 'signed' && isColumn(column) && typeof invert === 'boolean') return { mode, column, invert };
+  if (mode === 'split' && isColumn(debit) && isColumn(credit)) return { mode, debit, credit };
+  if (mode === 'direction' && isColumn(column) && isColumn(direction)) return { mode, column, direction };
+  return null;
+}
+
+function parseMapping(value: unknown): ColumnMapping | null {
+  if (!isRecord(value)) return null;
+  const { hasHeader, date, dateFormat, decimal, payee, notes } = value;
+  const amount = parseAmountColumns(value.amount);
+  if (
+    typeof hasHeader !== 'boolean' ||
+    !isColumn(date) ||
+    !DATE_FORMATS.some((item) => item.format === dateFormat) ||
+    (decimal !== '.' && decimal !== ',') ||
+    !isColumn(payee) ||
+    !Array.isArray(notes) ||
+    !notes.every(isColumn) ||
+    amount === null
+  ) {
+    return null;
+  }
+  return { hasHeader, date, dateFormat: dateFormat as ColumnMapping['dateFormat'], amount, decimal, payee, notes };
+}
+
+function parseProfile(value: unknown): ImportProfile | null {
+  if (!isRecord(value)) return null;
+  const { signature, accountId } = value;
+  const mapping = parseMapping(value.mapping);
+  if (typeof signature !== 'string' || signature.length > 5000 || !isId(accountId) || mapping === null) return null;
+  return { signature, accountId, mapping };
+}
+
+function parseImport(value: unknown): ImportRecord | null {
+  if (!isRecord(value)) return null;
+  const { id, accountId, importedOn, count } = value;
+  if (!isId(id) || !isId(accountId) || !isSaneDay(importedOn) || !isPositive(count)) return null;
+  return { id, accountId, importedOn, count };
+}
+
+function parseRule(value: unknown): CategoryRule | null {
+  if (!isRecord(value)) return null;
+  const { id, payeeContains, kind, minAmount, maxAmount, accountId, categoryId, renameTo } = value;
+  if (!isId(id) || !isText(payeeContains, MAX_TEXT) || !isId(categoryId)) return null;
+  if (kind !== undefined && kind !== 'expense' && kind !== 'income') return null;
+  if ((minAmount !== undefined && !isMoney(minAmount)) || (maxAmount !== undefined && !isMoney(maxAmount))) return null;
+  if ((accountId !== undefined && !isId(accountId)) || (renameTo !== undefined && !isText(renameTo, MAX_TEXT))) return null;
+  const rule: CategoryRule = { id, payeeContains, categoryId };
+  if (kind !== undefined) rule.kind = kind;
+  if (minAmount !== undefined) rule.minAmount = minAmount;
+  if (maxAmount !== undefined) rule.maxAmount = maxAmount;
+  if (accountId !== undefined) rule.accountId = accountId;
+  if (renameTo !== undefined) rule.renameTo = renameTo;
+  return rule;
 }
 
 function parseAssignments(value: unknown): Ledger['assignments'] | null {
@@ -199,6 +270,12 @@ export function consistencyError(ledger: Ledger): string | null {
     (template.kind === 'expense' && isIncomeCategory(ledger, template.categoryId!));
   if (ledger.transactions.some(templateBroken)) return 'A transaction refers to something that is missing.';
   if (ledger.recurring.some((rule) => templateBroken(rule.template))) return 'A recurring rule refers to something that is missing.';
+  if (ledger.rules.some((rule) => !categories.has(rule.categoryId) || (rule.accountId !== undefined && !accounts.has(rule.accountId)))) {
+    return 'A categorization rule refers to something that is missing.';
+  }
+  if ([...ledger.importProfiles, ...ledger.imports].some((item) => !accounts.has(item.accountId))) {
+    return 'An import refers to a missing account.';
+  }
   if (ledger.goals.some((goal) => !categories.has(goal.categoryId) || isIncomeCategory(ledger, goal.categoryId))) {
     return 'A goal refers to a missing category.';
   }
@@ -229,16 +306,34 @@ export function decodeLedger(raw: string): DecodeResult {
   const groups = parseList(current.groups, parseGroup, 'groups');
   const categories = parseList(current.categories, parseCategory, 'categories');
   const transactions = parseList(current.transactions, parseTransaction, 'transactions');
-  const recurring = parseList(current.recurring, parseRule, 'recurring rules');
+  const recurring = parseList(current.recurring, parseRecurring, 'recurring rules');
   const goals = parseList(current.goals, parseGoal, 'goals');
-  for (const list of [accounts, groups, categories, transactions, recurring, goals]) {
+  const rules = parseList(current.rules, parseRule, 'rules');
+  const imports = parseList(current.imports, parseImport, 'imports');
+  const importProfiles = Array.isArray(current.importProfiles) ? current.importProfiles.map(parseProfile) : null;
+  if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
+    return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
+  }
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, imports]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
   const settings = parseSettings(current.settings);
   if (assignments === null || settings === null) return { ok: false, error: 'The save is missing required fields.' };
 
-  const data = { accounts, groups, categories, transactions, recurring, goals, assignments, settings } as Ledger;
+  const data = {
+    accounts,
+    groups,
+    categories,
+    transactions,
+    recurring,
+    goals,
+    rules,
+    importProfiles,
+    imports,
+    assignments,
+    settings,
+  } as Ledger;
   const error = consistencyError(data);
   return error === null ? { ok: true, version, data } : { ok: false, error };
 }

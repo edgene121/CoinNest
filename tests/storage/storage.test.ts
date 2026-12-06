@@ -1,7 +1,7 @@
 import { setAssignment } from '../../src/domain/budget';
 import { EMPTY_LEDGER, Ledger } from '../../src/domain/model';
 import { SAVE_VERSION, decodeLedger, encodeLedger } from '../../src/storage/codec';
-import { DAMAGED_KEY, KeyValueStore, SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
+import { DAMAGED_KEY, KeyValueStore, OLD_VERSION_KEY, SAVE_KEY, createLedgerRepository } from '../../src/storage/repository';
 import { expense, income, makeLedger, memoryStore, transfer } from '../helpers';
 
 function buildLedger(): Ledger {
@@ -135,5 +135,28 @@ describe('repository', () => {
     const repository = createLedgerRepository(slow);
     await Promise.all([repository.save(EMPTY_LEDGER), repository.save(fullLedger())]);
     expect(written.map((raw) => JSON.parse(raw).settings.currency)).toEqual(['USD', 'EUR']);
+  });
+});
+
+describe('upgrading older saves', () => {
+  /** A save exactly as stage 1 (version 1) wrote it: no rules or imports. */
+  function stage1Save(): string {
+    const { rules, importProfiles, imports, ...rest } = JSON.parse(encodeLedger(fullLedger()));
+    expect([rules, importProfiles, imports]).toEqual([[], [], []]);
+    return JSON.stringify({ ...rest, version: 1 });
+  }
+
+  it('reads a version 1 save with empty rules and imports', () => {
+    expect(decodeLedger(stage1Save())).toEqual({ ok: true, version: 1, data: fullLedger() });
+  });
+
+  it('keeps the original before the upgraded save can replace it', async () => {
+    const raw = stage1Save();
+    const memory = memoryStore({ [SAVE_KEY]: raw });
+    const repository = createLedgerRepository(memory.store);
+    expect(await repository.load()).toEqual({ status: 'ready', data: fullLedger() });
+    expect(memory.values.get(OLD_VERSION_KEY(1))).toBe(raw);
+    await repository.save(fullLedger());
+    expect(JSON.parse(memory.values.get(SAVE_KEY)!).version).toBe(SAVE_VERSION);
   });
 });
