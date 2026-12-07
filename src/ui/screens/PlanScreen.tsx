@@ -63,7 +63,10 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
 
       <View style={text.spread}>
         <Heading>Recurring</Heading>
-        <Button label="Add recurring" onPress={() => open({ name: 'recurring' })} />
+        <View style={text.wrap}>
+          <Button label="Bill calendar" quiet onPress={() => open({ name: 'bills' })} />
+          <Button label="Add recurring" onPress={() => open({ name: 'recurring' })} />
+        </View>
       </View>
       {ledger.recurring.length === 0 && <Text style={text.muted}>Rent, salary and subscriptions can be entered for you when they come due.</Text>}
       {ledger.recurring.map((rule) => {

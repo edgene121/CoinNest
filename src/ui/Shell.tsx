@@ -8,6 +8,7 @@ import { TransactionFilter } from '../domain/transactions';
 import { Button, text } from './components';
 import { AccountEditor } from './screens/AccountEditor';
 import { AccountsScreen } from './screens/AccountsScreen';
+import { BillsScreen } from './screens/BillsScreen';
 import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { DebtEditor } from './screens/DebtEditor';
@@ -70,6 +71,7 @@ export type Overlay =
   | { name: 'planned'; id?: string }
   | { name: 'target'; categoryId: string }
   | { name: 'quick-assign' }
+  | { name: 'bills' }
   | { name: 'investments' }
   | { name: 'holding'; id: string }
   | { name: 'holding-edit'; id?: string }
@@ -148,6 +150,8 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'bills':
+        return <BillsScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'investments':
         return <InvestmentsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
       case 'holding':
