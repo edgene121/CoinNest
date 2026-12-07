@@ -15,7 +15,10 @@ import { DebtsScreen } from './screens/DebtsScreen';
 import { ExportScreen } from './screens/ExportScreen';
 import { ForecastScreen } from './screens/ForecastScreen';
 import { GoalEditor } from './screens/GoalEditor';
+import { HoldingEditor } from './screens/HoldingEditor';
+import { HoldingScreen } from './screens/HoldingScreen';
 import { ImportScreen } from './screens/ImportScreen';
+import { InvestmentsScreen } from './screens/InvestmentsScreen';
 import { InsightsScreen } from './screens/InsightsScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
@@ -67,6 +70,9 @@ export type Overlay =
   | { name: 'planned'; id?: string }
   | { name: 'target'; categoryId: string }
   | { name: 'quick-assign' }
+  | { name: 'investments' }
+  | { name: 'holding'; id: string }
+  | { name: 'holding-edit'; id?: string }
   | { name: 'shared' }
   | { name: 'shared-entry'; id?: string; group?: string }
   | { name: 'settings' };
@@ -142,6 +148,12 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'investments':
+        return <InvestmentsScreen ledger={ledger} today={api.today} open={open} onDone={close} />;
+      case 'holding':
+        return <HoldingScreen {...common} id={current.id} open={open} />;
+      case 'holding-edit':
+        return <HoldingEditor {...common} id={current.id} onDeleted={() => setOverlays((stack) => stack.slice(0, -2))} />;
       case 'shared':
         return <SharedScreen {...common} open={open} />;
       case 'shared-entry':

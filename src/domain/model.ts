@@ -277,6 +277,41 @@ export interface SharedEntry {
   group?: string;
 }
 
+export type AssetClass = 'stocks' | 'bonds' | 'funds' | 'property' | 'crypto' | 'cash' | 'other';
+
+/** An investment tracked by units and price: a share, a fund, a coin. Valued in the budget currency. */
+export interface Holding {
+  id: string;
+  name: string;
+  /** Ticker or short code, possibly empty. */
+  symbol: string;
+  assetClass: AssetClass;
+  /** Wanted share of the portfolio in basis points (2500 = 25%), for rebalancing. */
+  targetBps?: number;
+}
+
+/** Units are stored as integers scaled by 10^6, so 0.5 units is 500000. */
+export interface Trade {
+  id: string;
+  holdingId: string;
+  date: DayKey;
+  kind: 'buy' | 'sell' | 'dividend';
+  /** Scaled units bought or sold; zero for dividends. */
+  quantity: number;
+  /** Positive: paid for a buy, received for a sale or a dividend, before fees. */
+  amount: Money;
+  /** Broker fees, zero or more. */
+  fee: Money;
+}
+
+/** The price of one unit of a holding on a date. */
+export interface Quote {
+  id: string;
+  holdingId: string;
+  date: DayKey;
+  price: Money;
+}
+
 export interface Settings {
   currency: string;
   overspend: OverspendRule;
@@ -294,6 +329,9 @@ export interface Ledger {
   targets: EnvelopeTarget[];
   people: Person[];
   shared: SharedEntry[];
+  holdings: Holding[];
+  trades: Trade[];
+  quotes: Quote[];
   rules: CategoryRule[];
   debts: Debt[];
   rates: ExchangeRate[];
@@ -346,6 +384,9 @@ export const EMPTY_LEDGER: Ledger = {
   targets: [],
   people: [],
   shared: [],
+  holdings: [],
+  trades: [],
+  quotes: [],
   rules: [],
   debts: [],
   rates: [],
