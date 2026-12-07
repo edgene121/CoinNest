@@ -231,6 +231,19 @@ export interface ImportRecord {
   count: number;
 }
 
+/**
+ * What an envelope should get each month; at most one per spending category.
+ * - `monthly`: assign this much every month (groceries, fuel).
+ * - `refill`: top the envelope up to this much each month; spending during the
+ *   month does not raise what is needed (a household buffer).
+ * - `periodic`: a bill of `amount` due in `dueMonth` and every `everyMonths`
+ *   months after it, saved up for in equal parts (insurance, car tax).
+ */
+export type EnvelopeTarget =
+  | { categoryId: string; kind: 'monthly'; amount: Money }
+  | { categoryId: string; kind: 'refill'; amount: Money }
+  | { categoryId: string; kind: 'periodic'; amount: Money; everyMonths: number; dueMonth: MonthKey };
+
 export interface Settings {
   currency: string;
   overspend: OverspendRule;
@@ -245,6 +258,7 @@ export interface Ledger {
   assignments: Record<MonthKey, Record<string, Money>>;
   recurring: RecurringRule[];
   goals: SavingsGoal[];
+  targets: EnvelopeTarget[];
   rules: CategoryRule[];
   debts: Debt[];
   rates: ExchangeRate[];
@@ -294,6 +308,7 @@ export const EMPTY_LEDGER: Ledger = {
   assignments: {},
   recurring: [],
   goals: [],
+  targets: [],
   rules: [],
   debts: [],
   rates: [],

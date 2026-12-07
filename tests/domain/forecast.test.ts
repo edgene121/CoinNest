@@ -15,7 +15,7 @@ import { lowBalanceWarnings, monthlyOutlook, projectForecast, sampleTotals } fro
 import { averageSpending, expectedSpending, spendingAccount } from '../../src/domain/forecast/spending';
 import { deleteAccount, deleteCategory } from '../../src/domain/ledger';
 import { Ledger, RecurringRule } from '../../src/domain/model';
-import { decodeLedger, encodeLedger } from '../../src/storage/codec';
+import { SAVE_VERSION, decodeLedger, encodeLedger } from '../../src/storage/codec';
 import { expense, income, makeLedger } from '../helpers';
 
 const TODAY = '2026-03-15';
@@ -204,7 +204,7 @@ describe('planned items', () => {
 
   it('saves and loads, and rejects references to missing accounts', () => {
     const ledger = setBudgetSpending(setThreshold(addPlanned(quiet(), draft, 'p'), 'save', 25_000), true);
-    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: 2, data: ledger });
+    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: SAVE_VERSION, data: ledger });
     const broken = JSON.parse(encodeLedger(ledger));
     broken.forecast.thresholds.gone = 5;
     expect(decodeLedger(JSON.stringify(broken))).toEqual({ ok: false, error: 'A balance warning refers to a missing account.' });

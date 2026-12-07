@@ -19,7 +19,7 @@ import {
   totalsByTag,
 } from '../../src/domain/tags';
 import { filterTransactions, transactionError } from '../../src/domain/transactions';
-import { decodeLedger, encodeLedger } from '../../src/storage/codec';
+import { SAVE_VERSION, decodeLedger, encodeLedger } from '../../src/storage/codec';
 import { expense, income, makeLedger } from '../helpers';
 
 const split = (categoryId: string, amount: number, note = ''): Split => ({ categoryId, amount, note });
@@ -225,7 +225,7 @@ describe('attachments', () => {
     let ledger = addTransaction(makeLedger(), { ...receipt, tags: ['home'] }, 's1');
     ledger = attach(ledger, 's1', { name: 'r.pdf' }, 'a1', '2026-03-03');
     ledger.transactions[0] = { ...ledger.transactions[0], status: 'cleared' };
-    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: 2, data: ledger });
+    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: SAVE_VERSION, data: ledger });
     const broken = JSON.parse(encodeLedger(ledger));
     broken.transactions[0].splits[0].amount = 1;
     expect(decodeLedger(JSON.stringify(broken)).ok).toBe(false);

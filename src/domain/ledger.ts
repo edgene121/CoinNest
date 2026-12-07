@@ -223,7 +223,14 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
       const { categoryId: _old, ...rest } = item;
       return to === undefined ? rest : { ...rest, categoryId: to };
     });
-  if (!categoryInUse(ledger, id)) return { ...ledger, categories: remaining, planned: movePlanned() };
+  // A target follows a merge unless the receiving envelope has its own.
+  const moveTargets = (to?: string) =>
+    ledger.targets.flatMap((target) => {
+      if (target.categoryId !== id) return [target];
+      if (to === undefined || ledger.targets.some((other) => other.categoryId === to)) return [];
+      return [{ ...target, categoryId: to }];
+    });
+  if (!categoryInUse(ledger, id)) return { ...ledger, categories: remaining, planned: movePlanned(), targets: moveTargets() };
 
   const target = ledger.categories.find((item) => item.id === mergeInto && item.id !== id);
   const kindOf = (item: Category) => ledger.groups.find((group) => group.id === item.groupId)?.kind;
@@ -242,6 +249,7 @@ export function deleteCategory(ledger: Ledger, id: string, mergeInto?: string): 
     ...ledger,
     categories: remaining,
     planned: movePlanned(target.id),
+    targets: moveTargets(target.id),
     assignments,
     transactions: ledger.transactions.map((transaction) =>
       transaction.categoryId === id ? { ...transaction, categoryId: target.id } : remapSplits(transaction, id, target.id),

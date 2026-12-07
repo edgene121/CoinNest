@@ -161,3 +161,44 @@ describe('upgrading older saves', () => {
     expect(JSON.parse(memory.values.get(SAVE_KEY)!).version).toBe(SAVE_VERSION);
   });
 });
+
+describe('stage 3 lists', () => {
+  function stage3Ledger(): Ledger {
+    return {
+      ...fullLedger(),
+      targets: [
+        { categoryId: 'c-groceries', kind: 'monthly', amount: 40000 },
+        { categoryId: 'c-household', kind: 'refill', amount: 10000 },
+        { categoryId: 'c-insurance', kind: 'periodic', amount: 120000, everyMonths: 12, dueMonth: '2026-11' },
+      ],
+    };
+  }
+
+  const tamper3 = (change: (save: Record<string, any>) => void) => {
+    const save = JSON.parse(encodeLedger(stage3Ledger()));
+    change(save);
+    return decodeLedger(JSON.stringify(save));
+  };
+
+  it('round-trips targets', () => {
+    expect(decodeLedger(encodeLedger(stage3Ledger()))).toEqual({ ok: true, version: SAVE_VERSION, data: stage3Ledger() });
+  });
+
+  it('reads a version 2 save with no targets', () => {
+    const { targets, ...rest } = JSON.parse(encodeLedger(stage3Ledger()));
+    expect(targets).toHaveLength(3);
+    expect(decodeLedger(JSON.stringify({ ...rest, version: 2 }))).toEqual({ ok: true, version: 2, data: { ...stage3Ledger(), targets: [] } });
+  });
+
+  it.each<[string, (save: Record<string, any>) => void, string]>([
+    ['two targets for one envelope', (s) => (s.targets[1].categoryId = 'c-groceries'), 'The save has duplicate targets.'],
+    ['a target on income', (s) => (s.targets[0].categoryId = 'c-salary'), 'A target refers to a missing category.'],
+    ['a target on nothing', (s) => (s.targets[0].categoryId = 'gone'), 'A target refers to a missing category.'],
+    ['a zero target', (s) => (s.targets[0].amount = 0), 'Targets #1 in the save is damaged.'],
+    ['a bill repeating every 0 months', (s) => (s.targets[2].everyMonths = 0), 'Targets #3 in the save is damaged.'],
+    ['a bill without a due month', (s) => delete s.targets[2].dueMonth, 'Targets #3 in the save is damaged.'],
+    ['an unknown kind', (s) => (s.targets[0].kind = 'weekly'), 'Targets #1 in the save is damaged.'],
+  ])('rejects %s', (_, change, error) => {
+    expect(tamper3(change)).toEqual({ ok: false, error });
+  });
+});

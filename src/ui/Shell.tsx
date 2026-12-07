@@ -20,6 +20,7 @@ import { InsightsScreen } from './screens/InsightsScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { PlannedEditor } from './screens/PlannedEditor';
+import { QuickAssignScreen } from './screens/QuickAssignScreen';
 import { RatesScreen } from './screens/RatesScreen';
 import { ReconcileScreen } from './screens/ReconcileScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
@@ -27,6 +28,7 @@ import { ReportsScreen } from './screens/ReportsScreen';
 import { RulesScreen } from './screens/RulesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TagsScreen } from './screens/TagsScreen';
+import { TargetEditor } from './screens/TargetEditor';
 import { TransactionEditor } from './screens/TransactionEditor';
 import { TransactionsScreen } from './screens/TransactionsScreen';
 import { TOUCH, colors } from './theme';
@@ -61,6 +63,8 @@ export type Overlay =
   | { name: 'insights' }
   | { name: 'export' }
   | { name: 'planned'; id?: string }
+  | { name: 'target'; categoryId: string }
+  | { name: 'quick-assign' }
   | { name: 'settings' };
 
 export type Open = (overlay: Overlay) => void;
@@ -132,6 +136,10 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ExportScreen {...common} month={month} onMonth={setMonth} />;
       case 'forecast':
         return <ForecastScreen {...common} open={open} />;
+      case 'target':
+        return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'quick-assign':
+        return <QuickAssignScreen {...common} month={month} />;
       case 'planned':
         return <PlannedEditor {...common} id={current.id} />;
       case 'reconcile':

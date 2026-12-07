@@ -27,6 +27,7 @@ import {
   RecurringRule,
   Split,
   SavingsGoal,
+  EnvelopeTarget,
   Settings,
   Transaction,
   TransactionTemplate,
@@ -37,11 +38,12 @@ import { DATE_FORMATS } from '../domain/import/formats';
 import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
 import { attachmentsError } from '../domain/attachments';
 import { frequencyError } from '../domain/recurring';
+import { MAX_EVERY_MONTHS } from '../domain/targets';
 import { MAX_SPLITS, categoryParts } from '../domain/splits';
 import { tagsError } from '../domain/tags';
 import { MAX_NOTE, MAX_TEXT, isIncomeCategory } from '../domain/transactions';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 type Json = Record<string, unknown>;
 
@@ -59,6 +61,12 @@ const UPGRADES: Record<number, (save: Json) => Json> = {
     forecast: { thresholds: {}, budgetSpending: true },
     importProfiles: [],
     imports: [],
+  }),
+  // Stage 3 added envelope targets.
+  2: (save) => ({
+    ...save,
+    version: 3,
+    targets: [],
   }),
 };
 
@@ -234,7 +242,17 @@ function parseGoal(value: unknown): SavingsGoal | null {
   return goal;
 }
 
-const isColumn = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= -1 && value < 1000;
+function parseTarget(value: unknown): EnvelopeTarget | null {
+  if (!isRecord(value)) return null;
+  const { categoryId, kind, amount, everyMonths, dueMonth } = value;
+  if (!isId(categoryId) || !isPositive(amount)) return null;
+  if (kind === 'monthly' || kind === 'refill') return { categoryId, kind, amount };
+  if (kind !== 'periodic' || !isMonthKey(dueMonth)) return null;
+  if (typeof everyMonths !== 'number' || !Number.isInteger(everyMonths) || everyMonths < 1 || everyMonths > MAX_EVERY_MONTHS) return null;
+  return { categoryId, kind, amount, everyMonths, dueMonth };
+}
+
+const isColumn =(value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= -1 && value < 1000;
 
 function parseAmountColumns(value: unknown): AmountColumns | null {
   if (!isRecord(value)) return null;
@@ -378,7 +396,12 @@ function parseSettings(value: unknown): Settings | null {
 }
 
 /** Parses each item of a list, naming the first that fails. */
-function parseList<T>(value: unknown, parse: (item: unknown) => T | null, what: string): T[] | string {
+function parseList<T>(
+  value: unknown,
+  parse: (item: unknown) => T | null,
+  what: string,
+  key: (item: T) => string = (item) => (item as { id: string }).id,
+): T[] | string {
   if (!Array.isArray(value)) return `The save has no ${what} list.`;
   const items: T[] = [];
   for (const [index, item] of value.entries()) {
@@ -386,7 +409,7 @@ function parseList<T>(value: unknown, parse: (item: unknown) => T | null, what: 
     if (parsed === null) return `${what[0].toUpperCase()}${what.slice(1)} #${index + 1} in the save is damaged.`;
     items.push(parsed);
   }
-  const ids = items.map((item) => (item as { id: string }).id);
+  const ids = items.map(key);
   if (new Set(ids).size !== ids.length) return `The save has duplicate ${what}.`;
   return items;
 }
@@ -428,6 +451,9 @@ export function consistencyError(ledger: Ledger): string | null {
   if (ledger.goals.some((goal) => !categories.has(goal.categoryId) || isIncomeCategory(ledger, goal.categoryId))) {
     return 'A goal refers to a missing category.';
   }
+  if (ledger.targets.some((target) => !categories.has(target.categoryId) || isIncomeCategory(ledger, target.categoryId))) {
+    return 'A target refers to a missing category.';
+  }
   for (const row of Object.values(ledger.assignments)) {
     if (Object.keys(row).some((id) => !categories.has(id) || isIncomeCategory(ledger, id))) {
       return 'An assignment refers to a missing category.';
@@ -457,6 +483,7 @@ export function decodeLedger(raw: string): DecodeResult {
   const transactions = parseList(current.transactions, parseTransaction, 'transactions');
   const recurring = parseList(current.recurring, parseRecurring, 'recurring rules');
   const goals = parseList(current.goals, parseGoal, 'goals');
+  const targets = parseList(current.targets, parseTarget, 'targets', (target) => target.categoryId);
   const rules = parseList(current.rules, parseRule, 'rules');
   const debts = parseList(current.debts, parseDebt, 'debts');
   const rates = parseList(current.rates, parseExchangeRate, 'exchange rates');
@@ -467,7 +494,7 @@ export function decodeLedger(raw: string): DecodeResult {
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, rules, debts, rates, reconciliations, imports, planned]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, targets, rules,debts, rates, reconciliations, imports, planned]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
@@ -482,6 +509,7 @@ export function decodeLedger(raw: string): DecodeResult {
     transactions,
     recurring,
     goals,
+    targets,
     rules,
     debts,
     rates,

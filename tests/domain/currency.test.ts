@@ -18,7 +18,7 @@ import { ExchangeRate, Ledger } from '../../src/domain/model';
 import { findCurrency } from '../../src/domain/money';
 import { cashFlow, netWorthSeries, spendingByCategory } from '../../src/domain/reports';
 import { balances, transactionError } from '../../src/domain/transactions';
-import { decodeLedger, encodeLedger } from '../../src/storage/codec';
+import { SAVE_VERSION, decodeLedger, encodeLedger } from '../../src/storage/codec';
 import { expense, income, makeLedger, seededRandom, transfer } from '../helpers';
 
 const usd = findCurrency('USD')!;
@@ -212,7 +212,7 @@ describe('accounts in other currencies', () => {
 
   it('saves and loads currencies, rates and amounts received', () => {
     const ledger = travelLedger();
-    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: 2, data: ledger });
+    expect(decodeLedger(encodeLedger(ledger))).toEqual({ ok: true, version: SAVE_VERSION, data: ledger });
     const broken = JSON.parse(encodeLedger(ledger));
     delete broken.transactions[3].toAmount;
     expect(decodeLedger(JSON.stringify(broken))).toEqual({ ok: false, error: 'A transfer between currencies is missing the amount received.' });
