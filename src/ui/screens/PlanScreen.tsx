@@ -57,6 +57,7 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
               {GOAL_STATUS_LABELS[progress.status]}
               {progress.neededThisMonth > 0 ? `: assign ${format(progress.neededThisMonth)} this month` : ''}
             </Text>
+            <Button label="Plan" quiet accessibilityLabel={`Plan goal ${goal.name}`} onPress={() => open({ name: 'goal-plan', id: goal.id })} />
           </Card>
         );
       })}
