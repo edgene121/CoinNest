@@ -30,6 +30,7 @@ import { ReconcileScreen } from './screens/ReconcileScreen';
 import { RecurringEditor } from './screens/RecurringEditor';
 import { ReportsScreen } from './screens/ReportsScreen';
 import { RulesScreen } from './screens/RulesScreen';
+import { ReviewScreen } from './screens/ReviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SharedEntryEditor } from './screens/SharedEntryEditor';
 import { SharedScreen } from './screens/SharedScreen';
@@ -72,6 +73,7 @@ export type Overlay =
   | { name: 'target'; categoryId: string }
   | { name: 'quick-assign' }
   | { name: 'bills' }
+  | { name: 'review' }
   | { name: 'investments' }
   | { name: 'holding'; id: string }
   | { name: 'holding-edit'; id?: string }
@@ -150,6 +152,8 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'review':
+        return <ReviewScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'bills':
         return <BillsScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'investments':

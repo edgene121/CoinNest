@@ -34,6 +34,7 @@ export function ReportsScreen({ ledger, month, onMonth, showActivity, open }: Pr
       <MonthSwitcher month={month} onChange={onMonth} />
       <View style={text.wrap}>
         <Button label="Insights" quiet onPress={() => open({ name: 'insights' })} />
+        <Button label="Year in review" quiet onPress={() => open({ name: 'review' })} />
         <Button label="Tags" quiet onPress={() => open({ name: 'tags' })} />
         <Button label="Export CSV" quiet onPress={() => open({ name: 'export' })} />
       </View>
