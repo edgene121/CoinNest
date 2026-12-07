@@ -100,6 +100,7 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
         <Button label="Import statement" quiet onPress={() => open({ name: 'import' })} />
         <Button label="Rules" quiet onPress={() => open({ name: 'rules' })} />
         <Button label="Tags" quiet onPress={() => open({ name: 'tags' })} />
+        <Button label="Payees" quiet onPress={() => open({ name: 'payees' })} />
         <Button label="Categories" quiet onPress={() => open({ name: 'categories' })} />
         <Button label="Settings" quiet onPress={() => open({ name: 'settings' })} />
       </View>

@@ -22,6 +22,7 @@ import { ImportScreen } from './screens/ImportScreen';
 import { InvestmentsScreen } from './screens/InvestmentsScreen';
 import { InsightsScreen } from './screens/InsightsScreen';
 import { LoanScreen } from './screens/LoanScreen';
+import { PayeesScreen } from './screens/PayeesScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { PlannedEditor } from './screens/PlannedEditor';
 import { QuickAssignScreen } from './screens/QuickAssignScreen';
@@ -74,6 +75,7 @@ export type Overlay =
   | { name: 'quick-assign' }
   | { name: 'bills' }
   | { name: 'review' }
+  | { name: 'payees' }
   | { name: 'investments' }
   | { name: 'holding'; id: string }
   | { name: 'holding-edit'; id?: string }
@@ -152,6 +154,16 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'payees':
+        return (
+          <PayeesScreen
+            {...common}
+            showActivity={(next) => {
+              setOverlays([]);
+              showActivity(next);
+            }}
+          />
+        );
       case 'review':
         return <ReviewScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'bills':
