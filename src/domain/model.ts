@@ -244,6 +244,39 @@ export type EnvelopeTarget =
   | { categoryId: string; kind: 'refill'; amount: Money }
   | { categoryId: string; kind: 'periodic'; amount: Money; everyMonths: number; dueMonth: MonthKey };
 
+/** Someone costs are shared with: a flatmate, a partner, a friend on a trip. */
+export interface Person {
+  id: string;
+  name: string;
+  /** Archived people keep their history but are left out of pickers. */
+  archived: boolean;
+}
+
+/** One participant's part of a shared cost. `personId` is a person's id, or "me". */
+export interface Share {
+  personId: string;
+  amount: Money;
+}
+
+/**
+ * A cost paid by one participant and divided between several, or a settlement
+ * (one participant paying another back). Kept apart from the transactions:
+ * only what the user paid out of an account belongs in the budget.
+ */
+export interface SharedEntry {
+  id: string;
+  kind: 'expense' | 'settlement';
+  date: DayKey;
+  description: string;
+  /** "me" or a person's id. */
+  paidBy: string;
+  /** Positive; the shares add up to it. A settlement has one share: the one paid back. */
+  amount: Money;
+  shares: Share[];
+  /** Free text grouping costs, such as "Lisbon trip" or "Flat". */
+  group?: string;
+}
+
 export interface Settings {
   currency: string;
   overspend: OverspendRule;
@@ -259,6 +292,8 @@ export interface Ledger {
   recurring: RecurringRule[];
   goals: SavingsGoal[];
   targets: EnvelopeTarget[];
+  people: Person[];
+  shared: SharedEntry[];
   rules: CategoryRule[];
   debts: Debt[];
   rates: ExchangeRate[];
@@ -309,6 +344,8 @@ export const EMPTY_LEDGER: Ledger = {
   recurring: [],
   goals: [],
   targets: [],
+  people: [],
+  shared: [],
   rules: [],
   debts: [],
   rates: [],

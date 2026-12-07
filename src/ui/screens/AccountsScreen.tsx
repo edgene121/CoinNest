@@ -31,6 +31,7 @@ export function AccountsScreen({ ledger, today, open, showActivity }: Props) {
       </View>
       <View style={text.wrap}>
         <Button label="Debts and payoff plan" quiet onPress={() => open({ name: 'debts' })} />
+        <Button label="Shared costs" quiet onPress={() => open({ name: 'shared' })} />
         {openAccounts.length > 0 && <Button label="Reconcile" quiet onPress={() => open({ name: 'reconcile' })} />}
         {foreign && <Button label="Exchange rates" quiet onPress={() => open({ name: 'rates' })} />}
       </View>

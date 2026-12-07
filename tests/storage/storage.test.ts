@@ -171,6 +171,14 @@ describe('stage 3 lists', () => {
         { categoryId: 'c-household', kind: 'refill', amount: 10000 },
         { categoryId: 'c-insurance', kind: 'periodic', amount: 120000, everyMonths: 12, dueMonth: '2026-11' },
       ],
+      people: [
+        { id: 'p1', name: 'Ana', archived: false },
+        { id: 'p2', name: 'Ben', archived: true },
+      ],
+      shared: [
+        { id: 's1', kind: 'expense', date: '2026-01-05', description: 'Dinner', paidBy: 'me', amount: 9000, shares: [{ personId: 'me', amount: 4500 }, { personId: 'p1', amount: 4500 }], group: 'Flat' },
+        { id: 's2', kind: 'settlement', date: '2026-01-09', description: '', paidBy: 'p1', amount: 4500, shares: [{ personId: 'me', amount: 4500 }] },
+      ],
     };
   }
 
@@ -180,14 +188,14 @@ describe('stage 3 lists', () => {
     return decodeLedger(JSON.stringify(save));
   };
 
-  it('round-trips targets', () => {
+  it('round-trips targets, people and shared costs', () => {
     expect(decodeLedger(encodeLedger(stage3Ledger()))).toEqual({ ok: true, version: SAVE_VERSION, data: stage3Ledger() });
   });
 
-  it('reads a version 2 save with no targets', () => {
-    const { targets, ...rest } = JSON.parse(encodeLedger(stage3Ledger()));
-    expect(targets).toHaveLength(3);
-    expect(decodeLedger(JSON.stringify({ ...rest, version: 2 }))).toEqual({ ok: true, version: 2, data: { ...stage3Ledger(), targets: [] } });
+  it('reads a version 2 save with no targets or shared costs', () => {
+    const { targets, people, shared, ...rest } = JSON.parse(encodeLedger(stage3Ledger()));
+    expect([targets.length, people.length, shared.length]).toEqual([3, 2, 2]);
+    expect(decodeLedger(JSON.stringify({ ...rest, version: 2 }))).toEqual({ ok: true, version: 2, data: { ...stage3Ledger(), targets: [], people: [], shared: [] } });
   });
 
   it.each<[string, (save: Record<string, any>) => void, string]>([
@@ -198,6 +206,12 @@ describe('stage 3 lists', () => {
     ['a bill repeating every 0 months', (s) => (s.targets[2].everyMonths = 0), 'Targets #3 in the save is damaged.'],
     ['a bill without a due month', (s) => delete s.targets[2].dueMonth, 'Targets #3 in the save is damaged.'],
     ['an unknown kind', (s) => (s.targets[0].kind = 'weekly'), 'Targets #1 in the save is damaged.'],
+    ['a share for a missing person', (s) => (s.shared[0].shares[1].personId = 'p9'), 'A shared cost refers to a missing person.'],
+    ['a missing payer', (s) => (s.shared[1].paidBy = 'p9'), 'A shared cost refers to a missing person.'],
+    ['shares that do not add up', (s) => (s.shared[0].shares[0].amount = 4000), 'Shared costs #1 in the save is damaged.'],
+    ['a person paying themselves back', (s) => (s.shared[1].paidBy = 'me'), 'Shared costs #2 in the save is damaged.'],
+    ['a person called me', (s) => (s.people[0].id = 'me'), 'A person uses a reserved id.'],
+    ['an empty group', (s) => (s.shared[0].group = ''), 'Shared costs #1 in the save is damaged.'],
   ])('rejects %s', (_, change, error) => {
     expect(tamper3(change)).toEqual({ ok: false, error });
   });

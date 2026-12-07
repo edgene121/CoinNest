@@ -27,6 +27,8 @@ import { RecurringEditor } from './screens/RecurringEditor';
 import { ReportsScreen } from './screens/ReportsScreen';
 import { RulesScreen } from './screens/RulesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { SharedEntryEditor } from './screens/SharedEntryEditor';
+import { SharedScreen } from './screens/SharedScreen';
 import { TagsScreen } from './screens/TagsScreen';
 import { TargetEditor } from './screens/TargetEditor';
 import { TransactionEditor } from './screens/TransactionEditor';
@@ -65,6 +67,8 @@ export type Overlay =
   | { name: 'planned'; id?: string }
   | { name: 'target'; categoryId: string }
   | { name: 'quick-assign' }
+  | { name: 'shared' }
+  | { name: 'shared-entry'; id?: string; group?: string }
   | { name: 'settings' };
 
 export type Open = (overlay: Overlay) => void;
@@ -138,6 +142,10 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'shared':
+        return <SharedScreen {...common} open={open} />;
+      case 'shared-entry':
+        return <SharedEntryEditor {...common} id={current.id} group={current.group} />;
       case 'quick-assign':
         return <QuickAssignScreen {...common} month={month} />;
       case 'planned':

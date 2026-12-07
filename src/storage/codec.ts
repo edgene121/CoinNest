@@ -28,6 +28,9 @@ import {
   Split,
   SavingsGoal,
   EnvelopeTarget,
+  Person,
+  Share,
+  SharedEntry,
   Settings,
   Transaction,
   TransactionTemplate,
@@ -38,6 +41,7 @@ import { DATE_FORMATS } from '../domain/import/formats';
 import { AmountColumns, ColumnMapping } from '../domain/import/mapping';
 import { attachmentsError } from '../domain/attachments';
 import { frequencyError } from '../domain/recurring';
+import { MAX_PARTICIPANTS, ME, participants } from '../domain/shared';
 import { MAX_EVERY_MONTHS } from '../domain/targets';
 import { MAX_SPLITS, categoryParts } from '../domain/splits';
 import { tagsError } from '../domain/tags';
@@ -62,11 +66,13 @@ const UPGRADES: Record<number, (save: Json) => Json> = {
     importProfiles: [],
     imports: [],
   }),
-  // Stage 3 added envelope targets.
+  // Stage 3 added envelope targets and shared costs.
   2: (save) => ({
     ...save,
     version: 3,
     targets: [],
+    people: [],
+    shared: [],
   }),
 };
 
@@ -252,7 +258,32 @@ function parseTarget(value: unknown): EnvelopeTarget | null {
   return { categoryId, kind, amount, everyMonths, dueMonth };
 }
 
-const isColumn =(value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= -1 && value < 1000;
+function parsePerson(value: unknown): Person | null {
+  if (!isRecord(value)) return null;
+  const { id, name, archived } = value;
+  if (!isId(id) || !isText(name, MAX_TEXT) || typeof archived !== 'boolean') return null;
+  return { id, name, archived };
+}
+
+function parseShared(value: unknown): SharedEntry | null {
+  if (!isRecord(value) || !Array.isArray(value.shares)) return null;
+  const { id, kind, date, description, paidBy, amount, group } = value;
+  if (!isId(id) || (kind !== 'expense' && kind !== 'settlement') || !isSaneDay(date) || !isText(description, MAX_NOTE)) return null;
+  if (!isId(paidBy) || !isPositive(amount) || (group !== undefined && (!isText(group, MAX_TEXT) || group === ''))) return null;
+  const shares: Share[] = [];
+  for (const item of value.shares) {
+    if (!isRecord(item) || !isId(item.personId) || !isPositive(item.amount)) return null;
+    shares.push({ personId: item.personId, amount: item.amount });
+  }
+  if (shares.length === 0 || shares.length > MAX_PARTICIPANTS || new Set(shares.map((share) => share.personId)).size !== shares.length) return null;
+  if (shares.reduce((total, share) => total + share.amount, 0) !== amount) return null;
+  if (kind === 'settlement' && (shares.length !== 1 || shares[0].personId === paidBy)) return null;
+  const entry: SharedEntry = { id, kind, date, description, paidBy, amount, shares };
+  if (group !== undefined) entry.group = group;
+  return entry;
+}
+
+const isColumn = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= -1 && value < 1000;
 
 function parseAmountColumns(value: unknown): AmountColumns | null {
   if (!isRecord(value)) return null;
@@ -454,6 +485,9 @@ export function consistencyError(ledger: Ledger): string | null {
   if (ledger.targets.some((target) => !categories.has(target.categoryId) || isIncomeCategory(ledger, target.categoryId))) {
     return 'A target refers to a missing category.';
   }
+  const people = new Set([ME, ...ledger.people.map((person) => person.id)]);
+  if (ledger.people.some((person) => person.id === ME)) return 'A person uses a reserved id.';
+  if (ledger.shared.some((entry) => participants(entry).some((id) => !people.has(id)))) return 'A shared cost refers to a missing person.';
   for (const row of Object.values(ledger.assignments)) {
     if (Object.keys(row).some((id) => !categories.has(id) || isIncomeCategory(ledger, id))) {
       return 'An assignment refers to a missing category.';
@@ -484,6 +518,8 @@ export function decodeLedger(raw: string): DecodeResult {
   const recurring = parseList(current.recurring, parseRecurring, 'recurring rules');
   const goals = parseList(current.goals, parseGoal, 'goals');
   const targets = parseList(current.targets, parseTarget, 'targets', (target) => target.categoryId);
+  const people = parseList(current.people, parsePerson, 'people');
+  const shared = parseList(current.shared, parseShared, 'shared costs');
   const rules = parseList(current.rules, parseRule, 'rules');
   const debts = parseList(current.debts, parseDebt, 'debts');
   const rates = parseList(current.rates, parseExchangeRate, 'exchange rates');
@@ -494,7 +530,7 @@ export function decodeLedger(raw: string): DecodeResult {
   if (importProfiles === null || importProfiles.some((profile) => profile === null)) {
     return { ok: false, error: 'A remembered statement layout in the save is damaged.' };
   }
-  for (const list of [accounts, groups, categories, transactions, recurring, goals, targets, rules,debts, rates, reconciliations, imports, planned]) {
+  for (const list of [accounts, groups, categories, transactions, recurring, goals, targets, people, shared, rules, debts, rates, reconciliations, imports, planned]) {
     if (typeof list === 'string') return { ok: false, error: list };
   }
   const assignments = parseAssignments(current.assignments);
@@ -510,6 +546,8 @@ export function decodeLedger(raw: string): DecodeResult {
     recurring,
     goals,
     targets,
+    people,
+    shared,
     rules,
     debts,
     rates,

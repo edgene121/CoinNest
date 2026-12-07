@@ -52,7 +52,7 @@ export function Button(props: {
   );
 }
 
-export function Chip(props: { label: string; selected: boolean; onPress: () => void; role?: 'radio' | 'tab' }) {
+export function Chip(props: { label: string; selected: boolean; onPress: () => void; role?: 'radio' | 'tab' | 'checkbox' }) {
   const role = props.role ?? 'radio';
   return (
     <Pressable
