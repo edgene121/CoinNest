@@ -35,6 +35,7 @@ import { ReportsScreen } from './screens/ReportsScreen';
 import { RulesScreen } from './screens/RulesScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { SpendingCalendarScreen } from './screens/SpendingCalendarScreen';
 import { SharedEntryEditor } from './screens/SharedEntryEditor';
 import { SharedScreen } from './screens/SharedScreen';
 import { TagsScreen } from './screens/TagsScreen';
@@ -78,6 +79,7 @@ export type Overlay =
   | { name: 'quick-assign' }
   | { name: 'bills' }
   | { name: 'review' }
+  | { name: 'daily' }
   | { name: 'payees' }
   | { name: 'goal-plan'; id: string }
   | { name: 'investments' }
@@ -172,6 +174,8 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
             }}
           />
         );
+      case 'daily':
+        return <SpendingCalendarScreen ledger={ledger} month={month} onMonth={setMonth} today={api.today} onDone={close} />;
       case 'review':
         return <ReviewScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'bills':
