@@ -35,6 +35,7 @@ export function ReportsScreen({ ledger, month, onMonth, showActivity, open }: Pr
       <View style={text.wrap}>
         <Button label="Insights" quiet onPress={() => open({ name: 'insights' })} />
         <Button label="Daily spending" quiet onPress={() => open({ name: 'daily' })} />
+        <Button label="Financial health" quiet onPress={() => open({ name: 'health' })} />
         <Button label="Year in review" quiet onPress={() => open({ name: 'review' })} />
         <Button label="Tags" quiet onPress={() => open({ name: 'tags' })} />
         <Button label="Export CSV" quiet onPress={() => open({ name: 'export' })} />
