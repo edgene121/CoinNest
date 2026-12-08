@@ -3,7 +3,17 @@ import { Share, Text, View } from 'react-native';
 
 import { MonthKey, firstDayOf, formatMonth, lastDayOf } from '../../domain/date';
 import { compareMonths } from '../../domain/insights/compare';
-import { cashFlowCsv, comparisonCsv, netWorthCsv, spendingCsv, subscriptionsCsv, tagsCsv, transactionsCsv } from '../../domain/insights/export';
+import {
+  cashFlowCsv,
+  comparisonCsv,
+  dailyCsv,
+  envelopesCsv,
+  netWorthCsv,
+  spendingCsv,
+  subscriptionsCsv,
+  tagsCsv,
+  transactionsCsv,
+} from '../../domain/insights/export';
 import { detectSubscriptions } from '../../domain/insights/subscriptions';
 import { Ledger } from '../../domain/model';
 import { trailingMonths } from '../../domain/reports';
@@ -11,11 +21,13 @@ import { filterTransactions } from '../../domain/transactions';
 import { Button, Choice, ErrorText, Heading, MonthSwitcher, Screen, text } from '../components';
 import { LedgerApi } from '../useLedger';
 
-type Report = 'transactions' | 'spending' | 'comparison' | 'cashflow' | 'networth' | 'subscriptions' | 'tags';
+type Report = 'transactions' | 'spending' | 'daily' | 'envelopes' | 'comparison' | 'cashflow' | 'networth' | 'subscriptions' | 'tags';
 
 const REPORTS: readonly { value: Report; label: string }[] = [
   { value: 'transactions', label: 'Transactions' },
   { value: 'spending', label: 'Spending by category' },
+  { value: 'daily', label: 'Daily spending' },
+  { value: 'envelopes', label: 'Envelopes, 12 months' },
   { value: 'comparison', label: 'Month comparison' },
   { value: 'cashflow', label: 'Cash flow, 12 months' },
   { value: 'networth', label: 'Net worth, 12 months' },
@@ -33,6 +45,10 @@ export function buildReport(ledger: Ledger, report: Report, month: MonthKey, tod
     }
     case 'spending':
       return { name: `spending-${month}.csv`, csv: spendingCsv(ledger, month) };
+    case 'daily':
+      return { name: `daily-${month}.csv`, csv: dailyCsv(ledger, month) };
+    case 'envelopes':
+      return { name: `envelopes-${year.from}-to-${year.to}.csv`, csv: envelopesCsv(ledger, year.from, year.to) };
     case 'comparison':
       return { name: `comparison-${month}.csv`, csv: comparisonCsv(ledger, compareMonths(ledger, month, today)) };
     case 'cashflow':
@@ -80,7 +96,7 @@ export function ExportScreen({ api, ledger, month, onMonth, onDone }: Props) {
       {report !== 'subscriptions' && <MonthSwitcher month={month} onChange={onMonth} />}
       <Text style={text.muted}>
         {name} · {lines.length - 1} row{lines.length === 2 ? '' : 's'}
-        {report === 'cashflow' || report === 'networth' ? ` ending ${formatMonth(month)}` : ''}
+        {report === 'cashflow' || report === 'networth' || report === 'envelopes' ? ` ending ${formatMonth(month)}` : ''}
       </Text>
       <Text style={[text.body, { fontFamily: 'monospace' }]} selectable numberOfLines={12}>
         {lines.slice(0, 12).join('\n')}

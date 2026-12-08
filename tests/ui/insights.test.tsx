@@ -101,12 +101,14 @@ it('previews a report and hands it to the share sheet', async () => {
 
 it('builds every report', () => {
   const ledger = history();
-  const names = (['transactions', 'spending', 'comparison', 'cashflow', 'networth', 'subscriptions', 'tags'] as const).map(
+  const names = (['transactions', 'spending', 'daily', 'envelopes', 'comparison', 'cashflow', 'networth', 'subscriptions', 'tags'] as const).map(
     (report) => buildReport(ledger, report, '2026-03', '2026-03-15').name,
   );
   expect(names).toEqual([
     'transactions-2026-03.csv',
     'spending-2026-03.csv',
+    'daily-2026-03.csv',
+    'envelopes-2025-04-to-2026-03.csv',
     'comparison-2026-03.csv',
     'cash-flow-2025-04-to-2026-03.csv',
     'net-worth-2025-04-to-2026-03.csv',

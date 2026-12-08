@@ -3,8 +3,10 @@
  * ("-1234.50") so any spreadsheet reads them as numbers, and text that a
  * spreadsheet would run as a formula is defused.
  */
+import { computeBudget, firstActiveMonth } from '../budget';
 import { accountCurrency, baseView } from '../currency/convert';
-import { DayKey, MonthKey } from '../date';
+import { dailySpending } from '../daily';
+import { DayKey, MonthKey, addDays, firstDayOf, formatDay, lastDayOf, monthRange } from '../date';
 import { writeCsv } from '../import/csv';
 import { Money, amountToInput, findCurrency } from '../money';
 import { Ledger, Transaction } from '../model';
@@ -131,6 +133,33 @@ export function subscriptionsCsv(ledger: Ledger, subscriptions: readonly Subscri
       ];
     }),
   ]);
+}
+
+/** Every day of the month, including days without spending, so a spreadsheet can chart it. */
+export function dailyCsv(ledger: Ledger, month: MonthKey): string {
+  const code = ledger.settings.currency;
+  const days = dailySpending(ledger, month);
+  const rows: string[][] = [['Date', 'Weekday', 'Spent', 'Transactions']];
+  for (let day = firstDayOf(month); day <= lastDayOf(month); day = addDays(day, 1)) {
+    const entry = days.get(day);
+    rows.push([day, formatDay(day).slice(0, 3), csvAmount(entry?.spent ?? 0, code), String(entry?.transactions.length ?? 0)]);
+  }
+  return writeCsv(rows);
+}
+
+/** Each envelope's assigned, spent and available amounts per month, one row per envelope and month since the budget began. */
+export function envelopesCsv(ledger: Ledger, from: MonthKey, to: MonthKey): string {
+  const code = ledger.settings.currency;
+  const name = (id: string) => ledger.categories.find((item) => item.id === id)?.name ?? id;
+  const begun = firstActiveMonth(ledger, to);
+  const rows: string[][] = [['Month', 'Envelope', 'Assigned', 'Spent', 'Available']];
+  for (const month of monthRange(begun > from ? begun : from, to)) {
+    for (const envelope of computeBudget(ledger, month).envelopes) {
+      if (envelope.assigned === 0 && envelope.activity === 0 && envelope.available === 0) continue;
+      rows.push([month, safeText(name(envelope.categoryId)), csvAmount(envelope.assigned, code), csvAmount(0 - envelope.activity, code), csvAmount(envelope.available, code)]);
+    }
+  }
+  return writeCsv(rows);
 }
 
 export function tagsCsv(ledger: Ledger, from: DayKey, to: DayKey): string {
