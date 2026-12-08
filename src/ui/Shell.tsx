@@ -11,6 +11,7 @@ import { AccountsScreen } from './screens/AccountsScreen';
 import { BillsScreen } from './screens/BillsScreen';
 import { BudgetScreen } from './screens/BudgetScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
+import { CategoryTrendScreen } from './screens/CategoryTrendScreen';
 import { DebtEditor } from './screens/DebtEditor';
 import { DebtsScreen } from './screens/DebtsScreen';
 import { ExportScreen } from './screens/ExportScreen';
@@ -73,6 +74,7 @@ export type Overlay =
   | { name: 'export' }
   | { name: 'planned'; id?: string }
   | { name: 'target'; categoryId: string }
+  | { name: 'trend'; categoryId: string }
   | { name: 'quick-assign' }
   | { name: 'bills' }
   | { name: 'review' }
@@ -156,6 +158,8 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <ForecastScreen {...common} open={open} />;
       case 'target':
         return <TargetEditor {...common} categoryId={current.categoryId} />;
+      case 'trend':
+        return <CategoryTrendScreen {...common} categoryId={current.categoryId} month={month} />;
       case 'goal-plan':
         return <GoalPlanScreen ledger={ledger} id={current.id} today={api.today} onDone={close} />;
       case 'payees':

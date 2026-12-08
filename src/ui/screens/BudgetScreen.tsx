@@ -138,6 +138,7 @@ export function BudgetScreen({ api, ledger, month, onMonth, open, showActivity }
                         <View style={text.wrap}>
                           <Button label="Save" onPress={() => saveAssignment(envelope.categoryId)} />
                           <Button label="Cancel" quiet onPress={() => setEditing(null)} />
+                          <Button label="Trend" quiet onPress={() => open({ name: 'trend', categoryId: envelope.categoryId })} />
                           <Button
                             label={target === undefined ? 'Set target' : 'Change target'}
                             quiet
