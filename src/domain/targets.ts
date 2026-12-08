@@ -4,11 +4,12 @@
  * a given month, and quick-assign plans fill envelopes from "to be assigned"
  * by target, by last month's spending or by the average of recent months.
  */
-import { BudgetMonth, Envelope, computeBudget, expenseCategories, setAssignment } from './budget';
+import { BudgetMonth, Envelope, computeBudget, expenseCategories, firstActiveMonth, setAssignment } from './budget';
 import { MonthKey, addMonths, formatMonth, isMonthKey, monthsBetween } from './date';
 import { MAX_AMOUNT, Money, ceilDivide } from './money';
 import { EnvelopeTarget, Ledger } from './model';
 import { spendingByCategory } from './reports';
+import { SUGGESTION_COVERAGE, coveringAmount } from './trends';
 
 export const MAX_EVERY_MONTHS = 60;
 
@@ -136,13 +137,21 @@ export function describeTarget(target: EnvelopeTarget, format: (amount: Money) =
 
 // ---------------------------------------------------------------- quick assign
 
-export type QuickAssignStrategy = 'targets' | 'last-month' | 'average';
+export type QuickAssignStrategy = 'targets' | 'last-month' | 'average' | 'typical';
 
 export const QUICK_ASSIGN_STRATEGIES: readonly { value: QuickAssignStrategy; label: string }[] = [
   { value: 'targets', label: 'Underfunded targets' },
   { value: 'last-month', label: 'Spent last month' },
   { value: 'average', label: 'Average of 3 months' },
+  { value: 'typical', label: 'Enough for 4 in 5 months' },
 ];
+
+/** How many months before `month` each spending-based strategy looks at; never before the budget began. */
+function historyMonths(ledger: Ledger, month: MonthKey, strategy: Exclude<QuickAssignStrategy, 'targets'>): number {
+  if (strategy === 'last-month') return 1;
+  if (strategy === 'average') return 3;
+  return Math.max(0, Math.min(12, monthsBetween(firstActiveMonth(ledger, month), month)));
+}
 
 export interface QuickAssignLine {
   categoryId: string;
@@ -193,12 +202,17 @@ export function planQuickAssign(
       if (status.needed > 0) wants.push({ categoryId: status.target.categoryId, wanted: status.needed });
     }
   } else {
-    const history = recentSpending(ledger, month, strategy === 'average' ? 3 : 1);
+    const history = recentSpending(ledger, month, historyMonths(ledger, month, strategy));
     const hidden = new Set(ledger.categories.filter((category) => category.hidden).map((category) => category.id));
     for (const envelope of orderedEnvelopes(ledger, budget)) {
       if (hidden.has(envelope.categoryId)) continue;
       const months = history.get(envelope.categoryId) ?? [];
-      const basis = months.length === 0 ? 0 : ceilDivide(months.reduce((total, amount) => total + amount, 0), months.length);
+      const basis =
+        months.length === 0
+          ? 0
+          : strategy === 'typical'
+            ? coveringAmount(months, SUGGESTION_COVERAGE).amount
+            : ceilDivide(months.reduce((total, amount) => total + amount, 0), months.length);
       const wanted = Math.max(0, basis - Math.max(0, envelope.assigned));
       if (wanted > 0) wants.push({ categoryId: envelope.categoryId, wanted });
     }

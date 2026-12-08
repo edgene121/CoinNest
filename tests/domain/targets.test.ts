@@ -184,6 +184,25 @@ describe('quick assign', () => {
     expect(planQuickAssign(ledger, '2026-04', 'last-month').lines[0]).toEqual({ categoryId: 'c-groceries', wanted: 10000, amount: 10000 });
   });
 
+  it('can cover what four in five months needed, counting only months since the budget began', () => {
+    const ledger = makeLedger({
+      transactions: [
+        income('2026-01-01', 900000),
+        expense('2026-01-10', 30000),
+        expense('2026-02-10', 45000),
+        expense('2026-03-10', 60000),
+        expense('2026-04-10', 20000),
+        expense('2026-05-10', 40000),
+        expense('2026-03-12', 9000, 'c-dining'),
+      ],
+    });
+    // Five months (January to May): four in five need at most $450 for groceries.
+    const plan = planQuickAssign(ledger, '2026-06', 'typical');
+    expect(plan.lines).toEqual([{ categoryId: 'c-groceries', wanted: 45000, amount: 45000 }]);
+    // Dining had spending in one month of five, which is not enough to plan for.
+    expect(planQuickAssign(ledger, '2026-01', 'typical').lines).toEqual([]);
+  });
+
   it('leaves hidden envelopes out of spending-based plans', () => {
     const ledger = makeLedger({ transactions: [income('2026-01-01', 900000), expense('2026-01-10', 30000, 'c-gifts')] });
     ledger.categories = ledger.categories.map((category) => (category.id === 'c-gifts' ? { ...category, hidden: true } : category));
