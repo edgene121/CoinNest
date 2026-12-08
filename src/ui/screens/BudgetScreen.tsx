@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { computeBudget, coverOverspending, repeatLastMonth, setAssignment } from '../../domain/budget';
 import { baseView } from '../../domain/currency/convert';
+import { envelopesAtRisk } from '../../domain/daily';
 import { MonthKey, firstDayOf, lastDayOf } from '../../domain/date';
 import { goalShortfalls } from '../../domain/goals';
 import { amountToInput, parseAmount } from '../../domain/money';
@@ -34,6 +35,7 @@ export function BudgetScreen({ api, ledger, month, onMonth, open, showActivity }
   const unconverted = baseView(ledger).missing;
   const targets = new Map(targetStatuses(ledger, budget).map((status) => [status.target.categoryId, status]));
   const missing = underfunded(ledger, budget);
+  const atRisk = envelopesAtRisk(ledger, month, api.today);
 
   function startEditing(categoryId: string, assigned: number) {
     setEditing(categoryId);
@@ -93,6 +95,14 @@ export function BudgetScreen({ api, ledger, month, onMonth, open, showActivity }
           <Text style={text.muted}>
             {missing.count} target{missing.count === 1 ? '' : 's'} need {format(missing.needed)} more this month.
           </Text>
+        )}
+        {atRisk.length > 0 && (
+          <View style={text.spread}>
+            <Text style={[text.muted, text.fill]}>
+              {atRisk.length} envelope{atRisk.length === 1 ? ' is' : 's are'} on pace to run out this month.
+            </Text>
+            <Button label="Daily spending" quiet onPress={() => open({ name: 'daily' })} />
+          </View>
         )}
       </Card>
 

@@ -1,4 +1,4 @@
-import { dailySpending, elapsedDays, intensity, monthPace, netSpending, weekdayAverages } from '../../src/domain/daily';
+import { dailySpending, elapsedDays, envelopesAtRisk, intensity, monthPace, netSpending, weekdayAverages } from '../../src/domain/daily';
 import { Ledger } from '../../src/domain/model';
 import { expense, income, makeLedger, transfer } from '../helpers';
 
@@ -80,6 +80,30 @@ describe('month pace', () => {
     expect(elapsedDays('2026-02', '2026-02-01')).toBe(1);
     expect(elapsedDays('2028-02', '2028-03-01')).toBe(29);
     expect(elapsedDays('2026-04', '2026-03-31')).toBe(0);
+  });
+});
+
+describe('envelopes at risk', () => {
+  it('finds envelopes that will run out at the pace so far, soonest first', () => {
+    const tight = {
+      ...march(),
+      assignments: { '2026-02': { 'c-rent': 5_000 }, '2026-03': { 'c-groceries': 12_000, 'c-dining': 5_000 } },
+    };
+    tight.transactions.push(expense('2026-03-08', 2_000, 'c-rent'));
+    expect(envelopesAtRisk(tight, '2026-03', '2026-03-10')).toEqual([
+      // $110 of $120 in ten days: $341 for the month, empty on the 11th.
+      { categoryId: 'c-groceries', budgeted: 12_000, spent: 11_000, projected: 34_100, projectedLeft: -22_100, runsOutOn: '2026-03-11' },
+      { categoryId: 'c-dining', budgeted: 5_000, spent: 3_000, projected: 9_300, projectedLeft: -4_300, runsOutOn: '2026-03-17' },
+    ]);
+  });
+
+  it('leaves out envelopes on track, overspent ones and months not running', () => {
+    expect(envelopesAtRisk(march(), '2026-03', '2026-03-10')).toEqual([]);
+    const overspent = { ...march(), assignments: { '2026-03': { 'c-groceries': 1_000 } } };
+    // Groceries is already below zero and dining had nothing in it.
+    expect(envelopesAtRisk(overspent, '2026-03', '2026-03-10')).toEqual([]);
+    expect(envelopesAtRisk(march(), '2026-02', '2026-03-10')).toEqual([]);
+    expect(envelopesAtRisk(march(), '2026-04', '2026-03-10')).toEqual([]);
   });
 });
 

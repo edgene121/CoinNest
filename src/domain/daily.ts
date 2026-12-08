@@ -130,3 +130,50 @@ export function weekdayAverages(ledger: Ledger, month: MonthKey, today: DayKey):
   }
   return rows.map((row) => ({ ...row, average: row.count === 0 ? 0 : Math.floor(row.spent / row.count) }));
 }
+
+export interface EnvelopePace {
+  categoryId: string;
+  /** Carried in plus assigned this month. */
+  budgeted: Money;
+  /** Net spending from the envelope through today. */
+  spent: Money;
+  /** The whole month's spending at the pace so far, rounded half up. */
+  projected: Money;
+  /** What the envelope would end the month with at that pace; negative here. */
+  projectedLeft: Money;
+  /** The day the envelope would reach zero at that pace. */
+  runsOutOn: DayKey;
+}
+
+/**
+ * Envelopes in the running month that still have money but, at the pace of
+ * spending so far, will run out before the month ends; soonest first.
+ * Envelopes already below zero are left out: they are overspent, not at risk.
+ */
+export function envelopesAtRisk(original: Ledger, month: MonthKey, today: DayKey): EnvelopePace[] {
+  const elapsed = elapsedDays(month, today);
+  const last = lastDayOf(month);
+  if (elapsed === 0 || today > last) return [];
+  const ledger = baseView(original).ledger;
+  const days = daysBetween(firstDayOf(month), last) + 1;
+  const spentBy = new Map<string, Money>();
+  for (const transaction of ledger.transactions) {
+    if (monthOf(transaction.date) !== month || transaction.date > today || transaction.kind === 'transfer') continue;
+    for (const part of categoryParts(transaction)) {
+      if (transaction.kind === 'income' && isIncomeCategory(ledger, part.categoryId)) continue;
+      spentBy.set(part.categoryId, (spentBy.get(part.categoryId) ?? 0) + (transaction.kind === 'expense' ? part.amount : -part.amount));
+    }
+  }
+  const risks: EnvelopePace[] = [];
+  for (const envelope of computeBudget(original, month).envelopes) {
+    const spent = spentBy.get(envelope.categoryId) ?? 0;
+    const budgeted = envelope.carried + envelope.assigned;
+    if (spent <= 0 || budgeted - spent < 0) continue;
+    const projected = Math.round((spent * days) / elapsed);
+    if (projected <= budgeted) continue;
+    // The first day whose running total at this pace passes the budget.
+    const day = Math.max(elapsed, Math.ceil((budgeted * elapsed) / spent));
+    risks.push({ categoryId: envelope.categoryId, budgeted, spent, projected, projectedLeft: budgeted - projected, runsOutOn: addDays(firstDayOf(month), day - 1) });
+  }
+  return risks.sort((a, b) => (a.runsOutOn < b.runsOutOn ? -1 : a.runsOutOn > b.runsOutOn ? 1 : a.projectedLeft - b.projectedLeft));
+}

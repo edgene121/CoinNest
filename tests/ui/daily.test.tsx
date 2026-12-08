@@ -50,3 +50,24 @@ it('shows the month day by day with an allowance for the rest of it', async () =
   await press('Done');
   expect(screen.getByText('Spending by category')).toBeOnTheScreen();
 });
+
+it('warns on the budget about envelopes on pace to run out', async () => {
+  const ledger = makeLedger({
+    transactions: [income('2026-03-01', 300_000), expense('2026-03-02', 2_000), expense('2026-03-05', 10_000)],
+    assignments: { '2026-03': { 'c-groceries': 15_000 } },
+  });
+  const memory = memoryStore({ [SAVE_KEY]: encodeLedger(ledger) });
+  await render(<Root repository={createLedgerRepository(memory.store)} lockStore={createLockStore(memory.store)} />);
+  await settle();
+
+  expect(screen.getByText('1 envelope is on pace to run out this month.')).toBeOnTheScreen();
+  await press('Daily spending');
+  expect(screen.getByText('On pace to run out')).toBeOnTheScreen();
+  // $120 in 15 days is $248 for the month against $150.
+  expect(screen.getByText('$120.00 of $150.00 spent; empty around Thu, Mar 19, 2026')).toBeOnTheScreen();
+  expect(screen.getByText('-$98.00')).toBeOnTheScreen();
+  await press('Done');
+
+  await pressLabel('Next month');
+  expect(screen.queryByText(/on pace to run out/)).toBeNull();
+});

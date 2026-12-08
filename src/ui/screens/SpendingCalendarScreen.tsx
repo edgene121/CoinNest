@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { calendarWeeks } from '../../domain/bills';
-import { dailySpending, intensity, monthPace, weekdayAverages } from '../../domain/daily';
+import { dailySpending, envelopesAtRisk, intensity, monthPace, weekdayAverages } from '../../domain/daily';
 import { DayKey, MonthKey, dayParts, formatDay, monthOf } from '../../domain/date';
 import { Ledger } from '../../domain/model';
 import { Bar, Button, Card, Heading, MonthSwitcher, Row, Screen, text } from '../components';
@@ -27,6 +27,7 @@ export function SpendingCalendarScreen({ ledger, month, onMonth, today, onDone }
   const daily = dailySpending(ledger, month);
   const pace = monthPace(ledger, month, today);
   const weekdays = weekdayAverages(ledger, month, today);
+  const risks = envelopesAtRisk(ledger, month, today);
   const max = Math.max(0, ...[...daily.values()].map((entry) => entry.spent));
   const weekdayMax = Math.max(1, ...weekdays.map((row) => row.average));
   const selected = day !== null && monthOf(day) === month ? daily.get(day) : undefined;
@@ -59,6 +60,22 @@ export function SpendingCalendarScreen({ ledger, month, onMonth, today, onDone }
           </Text>
         )}
       </Card>
+
+      {risks.length > 0 && (
+        <Card>
+          <Text style={text.title}>On pace to run out</Text>
+          {risks.map((risk) => (
+            <Row
+              key={risk.categoryId}
+              title={category(risk.categoryId)}
+              detail={`${format(risk.spent)} of ${format(risk.budgeted)} spent; empty around ${formatDay(risk.runsOutOn)}`}
+              amount={risk.projectedLeft}
+              colored
+            />
+          ))}
+          <Text style={text.muted}>The amount is what each would be short at the end of the month at this pace.</Text>
+        </Card>
+      )}
 
       <View style={styles.grid}>
         <View style={styles.week}>
