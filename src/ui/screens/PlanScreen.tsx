@@ -96,6 +96,13 @@ export function PlanScreen({ ledger, today, open }: { ledger: Ledger; today: Day
         </Card>
       )}
 
+      <Card>
+        <View style={text.spread}>
+          <Text style={[text.body, text.fill]}>When could savings pay for a year of spending?</Text>
+          <Button label="Independence" quiet onPress={() => open({ name: 'independence' })} />
+        </View>
+      </Card>
+
       <Heading>Setup</Heading>
       <View style={text.wrap}>
         <Button label="Import statement" quiet onPress={() => open({ name: 'import' })} />

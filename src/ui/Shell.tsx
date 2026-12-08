@@ -21,6 +21,7 @@ import { GoalPlanScreen } from './screens/GoalPlanScreen';
 import { HealthScreen } from './screens/HealthScreen';
 import { HoldingEditor } from './screens/HoldingEditor';
 import { HoldingScreen } from './screens/HoldingScreen';
+import { IndependenceScreen } from './screens/IndependenceScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { InvestmentsScreen } from './screens/InvestmentsScreen';
 import { InsightsScreen } from './screens/InsightsScreen';
@@ -82,6 +83,7 @@ export type Overlay =
   | { name: 'review' }
   | { name: 'daily' }
   | { name: 'health' }
+  | { name: 'independence' }
   | { name: 'payees' }
   | { name: 'goal-plan'; id: string }
   | { name: 'investments' }
@@ -180,6 +182,8 @@ export function Shell({ api, ledger, lock }: { api: LedgerApi; ledger: Ledger; l
         return <SpendingCalendarScreen ledger={ledger} month={month} onMonth={setMonth} today={api.today} onDone={close} />;
       case 'health':
         return <HealthScreen ledger={ledger} today={api.today} onDone={close} />;
+      case 'independence':
+        return <IndependenceScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'review':
         return <ReviewScreen ledger={ledger} today={api.today} onDone={close} />;
       case 'bills':
