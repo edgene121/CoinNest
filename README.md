@@ -119,8 +119,79 @@ Give every unit of income a job in an envelope, track where it goes, and save to
   what the backup holds, refuses edited, truncated or newer-version files, upgrades older saves, and
   keeps the current save on the device before replacing it.
 
+### Stage 3
+
+**Envelope targets and quick assign**
+
+- A target says what an envelope should get each month: a fixed amount, a top-up to a level, or a bill
+  every few months saved for until it is due. The budget shows what each target still needs.
+- Quick assign fills envelopes in one go from "to be assigned", with a preview: by underfunded
+  targets, last month's spending, the average of three months, or the amount that would have covered
+  four in five of the months since the budget began (up to twelve).
+
+**Shared costs, investments, bills, payees**
+
+- Shared costs and IOUs with other people: one payer and a share per person, balances with each
+  person, and the fewest payments that settle a group.
+- Investment holdings with buys, sales, dividends and prices. Units are exact to a millionth; sales
+  take from the oldest lots first. Value, gains, allocation by asset class and rebalancing toward
+  target weights.
+- A bill calendar of payments expected each day (recurring rules, planned items, transactions entered
+  ahead and detected subscriptions), what is due soon, and money left between paydays.
+- A payee list with how often and how much each was paid; renaming a payee changes every transaction
+  and rule using it, which also merges payees.
+- A year in review: income, spending and savings against the year before, top envelopes, payees and
+  purchases, spending by weekday, and days without spending.
+
+**Savings-goal plan**
+
+- For each goal: the recent pace (the average assigned over the last six months, counting empty
+  months), the month it would be reached at that pace and whether that is early or late, and the
+  monthly amount still needed to arrive by the target month.
+- A what-if with any monthly amount and optional interest on the savings (APR / 12 on the balance at
+  the start of each month, rounded half up), month by month. With interest, the amount needed is the
+  smallest whole amount that still arrives in time, found by bisection.
+
+**Envelope trends**
+
+- From an envelope on the budget, "Trend" shows 6, 12 or 24 months of assigned, spent and left, with
+  the average, median, highest month, months overspent, and whether spending is rising or falling
+  (a least-squares slope). Months before the budget began are left out.
+- It suggests next month's amount as the smallest that would have covered four in five of those
+  months, and can assign it.
+
+**Daily spending**
+
+- The month as a calendar shaded by how much was spent each day; a day opens its transactions.
+- The pace of the month: spending per day so far, the whole month at that pace, days without
+  spending, the busiest day, and an allowance per remaining day from what is left in envelopes that
+  are not savings goals. Spending by weekday.
+- Envelopes that still have money but at this pace will run out before the month ends, with the day
+  they would empty; the budget mentions how many there are.
+
+**Financial health**
+
+- Age of money: money in (income, refunds, positive opening balances) forms a queue and each payment
+  takes the oldest money first. The age is the amount-weighted number of days over the last ten
+  payments, with its value at each of the last six month ends. Money spent before it arrived (on
+  credit) counts as zero days, and such payments are pointed out.
+- Runway: cash, bank and savings balances against the average spending of the last three full months
+  since the budget began. Debts against assets, and the savings rate of the last six full months.
+
+**Financial independence**
+
+- The amount whose yearly withdrawal at a chosen rate (4% to start) pays a year of spending, and when
+  saving a chosen amount each month with a chosen return after inflation reaches it, using the same
+  monthly projection as goals. Spending and saving start from the averages of the last twelve full
+  months; the start is the accounts' net worth plus priced investments. It shows how much sooner a
+  tenth more saving each month would get there. It is a rough guide that assumes steady returns.
+
+**More exports**: daily spending (every day of a month) and each envelope's assigned, spent and
+available amounts for twelve months.
+
 **Save format.** Stage 2 raised the save format to version 2. A version 1 save from stage 1 is copied
-to its own storage key and then upgraded by adding the new, empty lists.
+to its own storage key and then upgraded by adding the new, empty lists. Stage 3 raised it to version 3
+for targets, shared costs and investments; the features after those add nothing to the save.
 
 Still missing: a file picker for statements and backups, storing attachment files, encryption, charts
 beyond simple bars, and original artwork (the icons are the Expo template placeholders).
@@ -143,7 +214,8 @@ npm run verify     # type check, tests, and an Android bundle export
 
 | Path | Contents |
 | --- | --- |
-| `src/domain/` | Pure TypeScript rules: money, dates, transactions, budget, recurrence, goals, reports, splits, tags, attachments, reconciliation and every ledger change. No React, React Native or storage imports. |
+| `src/domain/` | Pure TypeScript rules: money, dates, transactions, budget, recurrence, goals and goal plans, targets, reports, envelope trends, daily spending, financial health, independence, bills, payees, the year in review, shared costs, splits, tags, attachments, reconciliation and every ledger change. No React, React Native or storage imports. |
+| `src/domain/investments/` | Holdings, trades and quotes, first-in-first-out lots, and portfolio value and rebalancing. |
 | `src/domain/import/` | CSV parsing and writing, format detection, column mapping, duplicates, rules, import and undo. |
 | `src/domain/debts/` | Amortization and payoff strategies. |
 | `src/domain/currency/` | Exchange rates and converted views of the ledger. |
@@ -169,12 +241,12 @@ Design notes:
 Checked on Windows with Node 26.14.0:
 
 - `tsc --noEmit` passes.
-- Jest passes (358 tests in 24 files) covering the rules above and screen-level tests that drive the UI
-  with an in-memory store, a mocked share sheet and mocked app-state changes. Jest reports that a
-  worker process did not exit gracefully at the end of the run; this already happened before the app
-  lock was added and has not been tracked down.
-- `expo export --platform android` built the Android JavaScript bundle for stage 1; it has not been
-  re-run since stage 2.
+- Jest passes (507 tests in 47 files) covering the rules above and screen-level tests that drive the UI
+  with an in-memory store, a mocked share sheet and mocked app-state changes. Jest has at times
+  reported that a worker process did not exit gracefully at the end of the run; this already happened
+  before the app lock was added and has not been tracked down.
+- `npm run verify` passes, including `expo export --platform android`, which built the Android
+  JavaScript bundle (707 modules) with everything above.
 
 **Not verified:** the app has never been run on an Android device, emulator or Expo Go, and no APK or
 AAB has been built. In particular these are untested:
